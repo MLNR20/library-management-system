@@ -46,13 +46,14 @@ namespace LibraryManagementSystem.Server.Services
 
             if (!string.IsNullOrWhiteSpace(query.Search))
             {
-                var search = query.Search.Trim();
+                // Lowered on both sides: PostgreSQL's Contains is case-sensitive.
+                var search = query.Search.Trim().ToLower();
                 logs = logs.Where(l =>
-                    (l.UserName != null && l.UserName.Contains(search))
-                    || l.Action.Contains(search)
-                    || (l.Target != null && l.Target.Contains(search))
-                    || (l.Details != null && l.Details.Contains(search))
-                    || (l.IpAddress != null && l.IpAddress.Contains(search)));
+                    (l.UserName != null && l.UserName.ToLower().Contains(search))
+                    || l.Action.ToLower().Contains(search)
+                    || (l.Target != null && l.Target.ToLower().Contains(search))
+                    || (l.Details != null && l.Details.ToLower().Contains(search))
+                    || (l.IpAddress != null && l.IpAddress.ToLower().Contains(search)));
             }
 
             if (!string.IsNullOrWhiteSpace(query.Action))

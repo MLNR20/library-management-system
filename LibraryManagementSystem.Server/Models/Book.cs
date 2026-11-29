@@ -36,10 +36,11 @@ namespace LibraryManagementSystem.Server.Models
         // Read-only from outside: change it with TransitionTo (lending flow) or ChangeCondition (staff).
         public BookStatus Status { get; private set; } = BookStatus.Available;
 
-        // Optimistic concurrency token (SQL Server rowversion). Two people changing the same book at once cannot both win:
-        // whoever saves second gets a DbUpdateConcurrencyException, answered with a 409.
+        // Optimistic concurrency token (PostgreSQL's xmin system column, which changes on every update). Two people
+        // changing the same book at once cannot both win: whoever saves second gets a DbUpdateConcurrencyException,
+        // answered with a 409.
         [Timestamp]
-        public byte[] RowVersion { get; set; } = [];
+        public uint RowVersion { get; set; }
 
         public DateOnly DateAcquired { get; set; }
 

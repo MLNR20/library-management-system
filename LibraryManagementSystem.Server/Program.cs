@@ -22,6 +22,9 @@ Log.Logger = new LoggerConfiguration()
 
 try
 {
+    // Local settings such as the database connection string; must run before the configuration is read.
+    DotEnvFile.Load(Path.Combine(Directory.GetCurrentDirectory(), ".env"));
+
     var builder = WebApplication.CreateBuilder(args);
 
     builder.Host.UseSerilog((context, services, configuration) => configuration
@@ -44,11 +47,11 @@ try
     builder.Services.AddSingleton<AuditSaveChangesInterceptor>();
     builder.Services.AddDbContext<ApplicationDbContext>((services, options) =>
         options
-            .UseSqlServer(
+            .UseNpgsql(
                 builder.Configuration.GetConnectionString("DefaultConnection")
                     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found."),
-                // A hosted database can drop a connection, or still be waking up (Azure SQL pauses when idle).
-                sqlServer => sqlServer.EnableRetryOnFailure())
+                // A hosted database can drop a connection, or still be waking up (Neon pauses when idle).
+                npgsql => npgsql.EnableRetryOnFailure())
             .AddInterceptors(services.GetRequiredService<AuditSaveChangesInterceptor>()));
 
     builder.Services

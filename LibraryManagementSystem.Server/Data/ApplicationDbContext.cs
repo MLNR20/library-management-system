@@ -8,6 +8,10 @@ namespace LibraryManagementSystem.Server.Data
     public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
         : IdentityDbContext<ApplicationUser, IdentityRole, string>(options)
     {
+        // PostgreSQL compares text by exact characters. Columns with this collation ignore letter case, so "Fiction" and
+        // "fiction" count as the same name and a unique index refuses the second one.
+        private const string IgnoreCase = "ignore_case";
+
         public DbSet<Book> Books => Set<Book>();
         public DbSet<Genre> Genres => Set<Genre>();
         public DbSet<Author> Authors => Set<Author>();
@@ -35,6 +39,18 @@ namespace LibraryManagementSystem.Server.Data
         {
             base.OnModelCreating(builder);
 
+            builder.HasCollation(IgnoreCase, locale: "und-u-ks-level2", provider: "icu", deterministic: false);
+
+            builder.Entity<Book>().Property(b => b.Isbn).UseCollation(IgnoreCase);
+            builder.Entity<Genre>().Property(g => g.Name).UseCollation(IgnoreCase);
+            builder.Entity<Language>().Property(l => l.Name).UseCollation(IgnoreCase);
+            builder.Entity<Floor>().Property(f => f.Name).UseCollation(IgnoreCase);
+            builder.Entity<Shelf>().Property(s => s.Name).UseCollation(IgnoreCase);
+            builder.Entity<Row>().Property(r => r.Name).UseCollation(IgnoreCase);
+            builder.Entity<Section>().Property(s => s.Name).UseCollation(IgnoreCase);
+            builder.Entity<StudyTable>().Property(t => t.Name).UseCollation(IgnoreCase);
+            builder.Entity<Contact>().Property(c => c.Email).UseCollation(IgnoreCase);
+
             builder.Entity<Book>(book =>
             {
                 book.HasIndex(b => b.Isbn).IsUnique();
@@ -59,7 +75,7 @@ namespace LibraryManagementSystem.Server.Data
             {
                 shelf.HasIndex(s => new { s.FloorId, s.Name }).IsUnique();
                 shelf.Property(s => s.Rotation).HasDefaultValue(Shelf.RotationQuarter);
-                shelf.ToTable(t => t.HasCheckConstraint("CK_Shelves_Rotation", "[Rotation] IN (90, 180)"));
+                shelf.ToTable(t => t.HasCheckConstraint("CK_Shelves_Rotation", "\"Rotation\" IN (90, 180)"));
                 shelf.HasOne(s => s.Floor)
                     .WithMany(f => f.Shelves)
                     .HasForeignKey(s => s.FloorId)
@@ -86,7 +102,7 @@ namespace LibraryManagementSystem.Server.Data
                     .OnDelete(DeleteBehavior.Restrict);
             });
 
-            // A section points at a floor and a shelf; Restrict avoids multiple cascade paths in SQL Server.
+            // A section points at a floor and a shelf; neither can be deleted while a section uses it.
             builder.Entity<Floor>(floor => floor.Property(f => f.Wings).HasDefaultValue(4));
 
             builder.Entity<Section>(section =>
@@ -118,7 +134,7 @@ namespace LibraryManagementSystem.Server.Data
             builder.Entity<Borrowing>(borrowing =>
             {
                 borrowing.Property(b => b.PenaltyAmount).HasPrecision(18, 2);
-                borrowing.HasIndex(b => b.BookId).IsUnique().HasFilter("[ReturnedAtUtc] IS NULL").HasDatabaseName("IX_Borrowings_BookId_Open");
+                borrowing.HasIndex(b => b.BookId).IsUnique().HasFilter("\"ReturnedAtUtc\" IS NULL").HasDatabaseName("IX_Borrowings_BookId_Open");
                 borrowing.HasIndex(b => new { b.UserId, b.ReturnedAtUtc });
                 borrowing.HasIndex(b => b.DueAtUtc);
                 borrowing.HasOne(b => b.Book).WithMany().HasForeignKey(b => b.BookId).OnDelete(DeleteBehavior.Restrict);
@@ -131,7 +147,7 @@ namespace LibraryManagementSystem.Server.Data
             {
                 reservation.Property(r => r.Status).HasConversion<string>().HasMaxLength(20);
                 reservation.HasIndex(r => r.BookId).IsUnique()
-                    .HasFilter("[Status] IN ('Reserved', 'Borrowed', 'ReturnRequested')").HasDatabaseName("IX_BookReservations_BookId_Open");
+                    .HasFilter("\"Status\" IN ('Reserved', 'Borrowed', 'ReturnRequested')").HasDatabaseName("IX_BookReservations_BookId_Open");
                 reservation.HasIndex(r => new { r.StudentId, r.ReservedAtUtc });
                 reservation.HasIndex(r => r.Status);
                 reservation.HasIndex(r => r.BorrowingId);
@@ -141,7 +157,7 @@ namespace LibraryManagementSystem.Server.Data
             });
 
             // One reminder per loan, kind and day, so the reminder job can safely run more than once a day. Notifications
-            // go with their user or loan. Restrict on the loan side avoids multiple cascade paths in SQL Server.
+            // go with their user; a loan that has notifications cannot be deleted.
             builder.Entity<Notification>(notification =>
             {
                 notification.Property(n => n.Kind).HasConversion<string>().HasMaxLength(20);
@@ -172,7 +188,7 @@ namespace LibraryManagementSystem.Server.Data
                 reservation.HasIndex(r => new { r.TableId, r.StartUtc });
                 reservation.HasIndex(r => new { r.UserId, r.StartUtc });
                 reservation.HasIndex(r => r.Status);
-                reservation.HasIndex(r => new { r.UserId, r.IdempotencyKey }).IsUnique().HasFilter("[IdempotencyKey] IS NOT NULL");
+                reservation.HasIndex(r => new { r.UserId, r.IdempotencyKey }).IsUnique().HasFilter("\"IdempotencyKey\" IS NOT NULL");
                 reservation.HasOne(r => r.Table).WithMany(t => t.Reservations).HasForeignKey(r => r.TableId).OnDelete(DeleteBehavior.Restrict);
                 reservation.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Restrict);
             });
@@ -184,7 +200,7 @@ namespace LibraryManagementSystem.Server.Data
                 reservation.HasIndex(r => new { r.SectionId, r.StartUtc });
                 reservation.HasIndex(r => new { r.UserId, r.StartUtc });
                 reservation.HasIndex(r => r.Status);
-                reservation.HasIndex(r => new { r.UserId, r.IdempotencyKey }).IsUnique().HasFilter("[IdempotencyKey] IS NOT NULL");
+                reservation.HasIndex(r => new { r.UserId, r.IdempotencyKey }).IsUnique().HasFilter("\"IdempotencyKey\" IS NOT NULL");
                 reservation.HasOne(r => r.Section).WithMany().HasForeignKey(r => r.SectionId).OnDelete(DeleteBehavior.Restrict);
                 reservation.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Restrict);
             });

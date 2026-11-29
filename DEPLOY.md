@@ -1,24 +1,25 @@
 # Deploying: React on Vercel, API on Render
 
 The browser only talks to Vercel. Vercel serves the React app and forwards `/api` to the API on Render, which uses a
-SQL Server database hosted elsewhere (Render does not offer SQL Server).
+PostgreSQL database on Neon.
 
 ```
-browser -> Vercel (React app, /api rewrite) -> Render (Docker, ASP.NET API) -> Azure SQL
+browser -> Vercel (React app, /api rewrite) -> Render (Docker, ASP.NET API) -> Neon (PostgreSQL)
 ```
 
 Do the steps in order: each one needs something from the one before.
 
 ## 1. Database
 
-1. Create a database. These steps assume the [Azure SQL Database free offer](https://learn.microsoft.com/en-us/azure/azure-sql/database/free-offer);
-   leave it set to pause when the free allowance runs out, so it cannot bill you.
-2. In the database server's firewall, allow your own IP address (for the next command). After step 2, also allow
-   Render's outbound addresses, shown on the service's page under **Connect > Outbound**.
-3. Create the tables from your computer, in the repository folder. Run it again after adding a migration.
+1. Create a project on [Neon](https://neon.com). Pick a region near the one Render will use.
+2. Under **Connect**, choose **.NET** to get the connection string in the form the API reads:
+   `Host=...;Database=...;Username=...;Password=...;SSL Mode=Require;Channel Binding=Require`. The `postgresql://...`
+   form does not work.
+3. Create the tables from your computer, in the repository folder. Run it again after adding a migration. Use the direct
+   host here (the host name without `-pooler`).
 
 ```powershell
-dotnet ef database update --project LibraryManagementSystem.Server --connection "Server=tcp:YOUR-SERVER.database.windows.net,1433;Database=LibraryManagementSystem;User ID=YOUR-USER;Password=YOUR-PASSWORD;Encrypt=True;Connect Timeout=60"
+dotnet ef database update --project LibraryManagementSystem.Server --connection "Host=YOUR-DIRECT-HOST;Database=YOUR-DATABASE;Username=YOUR-USER;Password=YOUR-PASSWORD;SSL Mode=Require;Channel Binding=Require"
 ```
 
 The API does not create tables itself, and it will not start against an empty database.
@@ -86,8 +87,8 @@ round the request limits. Accounts still lock after five wrong passwords.
 
 - **Sleep:** the API stops after 15 idle minutes and takes about a minute to wake. The first request may fail; reload.
   Overdue penalties and reminders only run while it is awake.
-- **Penalty checks:** the overdue check queries the database. Every 60 seconds (the default) keeps Azure SQL from
-  pausing and uses up its free allowance. At `21600`, penalties shown can be up to six hours old.
+- **Penalty checks:** the overdue check queries the database. Every 60 seconds (the default) keeps Neon from pausing
+  and uses up its free compute allowance. At `21600`, penalties shown can be up to six hours old.
 - **News images:** they are saved in `/app/Uploads` and are lost on restart or redeploy. To keep them, use a paid
   instance with a persistent disk mounted there, and check that an upload succeeds afterwards.
 - **Email:** free services block ports 25, 465 and 587. Use a provider that accepts another port, such as 2525.

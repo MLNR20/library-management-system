@@ -31,23 +31,24 @@ Overdue penalties update live. Only accounts with the **Student** or **Visitor**
 | Part | Technology |
 | --- | --- |
 | API | ASP.NET Core (.NET 10), Entity Framework Core, ASP.NET Identity, JWT, SignalR, Serilog |
-| Database | SQL Server |
+| Database | PostgreSQL (the `sqlserver` branch uses SQL Server) |
 | Client | React 19, TypeScript, Vite, Tailwind CSS with daisyUI, TanStack Query, React Three Fiber |
 | Tests | xUnit |
 
 ## Run it locally
 
-You need the .NET 10 SDK, Node.js 22, SQL Server, and the Entity Framework tool
-(`dotnet tool install --global dotnet-ef`). Run these from the repository folder.
+You need the .NET 10 SDK, Node.js 22, a PostgreSQL database (a free [Neon](https://neon.com) one works), and the
+Entity Framework tool (`dotnet tool install --global dotnet-ef`). Run these from the repository folder.
 
-1. In `LibraryManagementSystem.Server/appsettings.Development.json`, point `DefaultConnection` at your SQL Server.
+1. Copy `LibraryManagementSystem.Server/.env.example` to `.env` in the same folder, and put your database's connection
+   string in it. Git ignores `.env`.
 2. Set a signing key for sign-in tokens, any random text of at least 32 characters:
 
 ```powershell
 dotnet user-secrets set "Jwt:SigningKey" "REPLACE-WITH-AT-LEAST-32-RANDOM-CHARACTERS" --project LibraryManagementSystem.Server
 ```
 
-3. Create the database:
+3. Create the tables:
 
 ```powershell
 dotnet ef database update --project LibraryManagementSystem.Server
@@ -97,14 +98,14 @@ Stop the API first, then:
 dotnet test LibraryManagementSystem.Server.Tests
 ```
 
-The database concurrency tests are skipped unless `LMS_TEST_SQLSERVER` holds a SQL Server connection string without a
-database name.
+The database tests are skipped unless `LMS_TEST_POSTGRES` holds a PostgreSQL connection string for a user that may
+create databases. Each test makes a temporary database and drops it afterwards.
 
 For the client, `npm run build` type-checks and builds, and `npm run lint` lints.
 
 ## Deployment
 
-The client can be hosted on Vercel and the API on Render, with SQL Server elsewhere. See [DEPLOY.md](DEPLOY.md).
+The client can be hosted on Vercel and the API on Render, with PostgreSQL on Neon. See [DEPLOY.md](DEPLOY.md).
 
 ## Layout
 

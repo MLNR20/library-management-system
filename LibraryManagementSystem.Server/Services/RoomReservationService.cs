@@ -230,8 +230,8 @@ namespace LibraryManagementSystem.Server.Services
         private static DateTime AsUtc(DateTime value) =>
             value.Kind == DateTimeKind.Local ? value.ToUniversalTime() : DateTime.SpecifyKind(value, DateTimeKind.Utc);
 
-        // SQL Server hands dates back with Kind Unspecified, which JSON writes without a "Z" and a browser then reads as
-        // local time. Everything stored here is UTC, so say so.
+        // A date without Kind Utc is written to JSON without a "Z", which a browser then reads as local time, and
+        // PostgreSQL refuses to store it. Everything here is UTC, so say so.
         private static DateTime? AsUtc(DateTime? value) => value is null ? null : AsUtc(value.Value);
 
         private static RoomBusySlotDto WithUtcKinds(RoomBusySlotDto slot) =>

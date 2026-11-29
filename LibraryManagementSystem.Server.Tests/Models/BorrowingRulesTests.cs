@@ -68,7 +68,7 @@ namespace LibraryManagementSystem.Server.Tests.Models
 
             var sql = context.Borrowings.Where(BorrowingRules.Overdue(asOf)).ToQueryString();
 
-            Assert.Contains("[b].[DueAtUtc]", sql);
+            Assert.Contains("b.\"DueAtUtc\"", sql);
             Assert.Contains("COALESCE", sql, StringComparison.OrdinalIgnoreCase);
         }
 
@@ -80,14 +80,14 @@ namespace LibraryManagementSystem.Server.Tests.Models
 
             var sql = context.Borrowings.Where(BorrowingRules.OpenOverdue(asOf)).ToQueryString();
 
-            Assert.Contains("[b].[ReturnedAtUtc] IS NULL", sql);
-            Assert.Contains("[b].[DueAtUtc] <", sql);
+            Assert.Contains("b.\"ReturnedAtUtc\" IS NULL", sql);
+            Assert.Contains("b.\"DueAtUtc\" <", sql);
         }
 
         // Builds the SQL only; nothing connects to the server.
         private static ApplicationDbContext NewContext() =>
             new(new DbContextOptionsBuilder<ApplicationDbContext>()
-                .UseSqlServer("Server=(local);Database=Unused;Trusted_Connection=True;TrustServerCertificate=True")
+                .UseNpgsql("Host=localhost;Database=unused;Username=unused")
                 .Options);
     }
 }
