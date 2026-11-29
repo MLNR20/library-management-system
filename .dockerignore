@@ -1,0 +1,16 @@
+# Only the server goes into the image.
+*
+!LibraryManagementSystem.Server/
+
+**/bin/
+**/obj/
+**/*.user
+
+# Local-only settings, secrets and uploaded files.
+**/appsettings.Development.json
+**/appsettings.*.local.json
+**/secrets.json
+**/.env
+**/.env.*
+LibraryManagementSystem.Server/Uploads/
+LibraryManagementSystem.Server/logs/

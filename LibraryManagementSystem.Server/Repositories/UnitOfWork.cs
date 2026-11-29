@@ -41,7 +41,7 @@ namespace LibraryManagementSystem.Server.Repositories
 
         public Task ExecuteInTransactionAsync(Func<CancellationToken, Task> action, CancellationToken cancellationToken = default)
         {
-            // Going through the execution strategy keeps this working if EnableRetryOnFailure is turned on later.
+            // The connection retries on failure, and then a transaction has to run inside the execution strategy.
             var strategy = context.Database.CreateExecutionStrategy();
 
             return strategy.ExecuteAsync(async () =>

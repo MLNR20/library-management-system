@@ -44,8 +44,11 @@ try
     builder.Services.AddSingleton<AuditSaveChangesInterceptor>();
     builder.Services.AddDbContext<ApplicationDbContext>((services, options) =>
         options
-            .UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")
-                ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found."))
+            .UseSqlServer(
+                builder.Configuration.GetConnectionString("DefaultConnection")
+                    ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found."),
+                // A hosted database can drop a connection, or still be waking up (Azure SQL pauses when idle).
+                sqlServer => sqlServer.EnableRetryOnFailure())
             .AddInterceptors(services.GetRequiredService<AuditSaveChangesInterceptor>()));
 
     builder.Services
@@ -217,6 +220,14 @@ try
 
     builder.Services.AddAuthorization();
 
+    // Behind a proxy (see DEPLOY.md) the visitor's address and scheme arrive in forwarded headers.
+    builder.Services.AddOptions<ReverseProxySettings>()
+        .BindConfiguration(ReverseProxySettings.SectionName)
+        .ValidateDataAnnotations()
+        .ValidateOnStart();
+    builder.Services.AddOptions<ForwardedHeadersOptions>()
+        .Configure<IOptions<ReverseProxySettings>>((options, proxy) => proxy.Value.Apply(options));
+
     // Rate limiting: a global per-client cap, plus a stricter "auth" policy for sign-in, registration and password endpoints.
     builder.Services.AddRateLimiter(options =>
     {
@@ -254,6 +265,19 @@ try
     if (app.Configuration.GetValue<bool>("Seed:SampleCatalogue"))
     {
         await CatalogueSeeder.SeedAsync(app.Services);
+    }
+
+    // First, so that logging, the HTTPS redirect and rate limiting all see the visitor rather than the proxy.
+    if (app.Services.GetRequiredService<IOptions<ReverseProxySettings>>().Value.IsEnabled)
+    {
+        app.UseForwardedHeaders();
+        app.Use((context, next) =>
+        {
+            // Shown only at Debug level; used to check ReverseProxy:Hops after deploying.
+            app.Logger.LogDebug("Client address {ClientAddress}; unread X-Forwarded-For: {Unread}",
+                context.Connection.RemoteIpAddress, context.Request.Headers["X-Forwarded-For"].ToString());
+            return next(context);
+        });
     }
 
     app.UseExceptionHandler();

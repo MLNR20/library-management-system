@@ -34,7 +34,8 @@
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
   </ItemGroup>
 
-  <ItemGroup>
+  <!-- The Dockerfile passes ExcludeSpaClient=true: the API image holds no client, which is built and hosted separately. -->
+  <ItemGroup Condition="'$(ExcludeSpaClient)' != 'true'">
     <ProjectReference Include="..\librarymanagementsystem.client\librarymanagementsystem.client.esproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
     </ProjectReference>
