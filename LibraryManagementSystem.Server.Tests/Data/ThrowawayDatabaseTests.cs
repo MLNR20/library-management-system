@@ -44,6 +44,23 @@ namespace LibraryManagementSystem.Server.Tests.Data
         }
     }
 
+    // Runs something else, once, just before the first save: after this side has read, and before it writes.
+    public sealed class RunBeforeFirstSave(Func<Task> interruption) : SaveChangesInterceptor
+    {
+        private int saves;
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref saves) == 1)
+            {
+                await interruption();
+            }
+
+            return result;
+        }
+    }
+
     // Holds the first two saves until both have arrived, so both sides have done their reading before either writes.
     // Later saves, such as a retry, pass straight through.
     public sealed class HoldUntilBothAreSaving : SaveChangesInterceptor

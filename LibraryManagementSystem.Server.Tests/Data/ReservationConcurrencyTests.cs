@@ -37,15 +37,7 @@ namespace LibraryManagementSystem.Server.Tests.Data
         public async Task A_room_and_a_table_inside_it_cannot_both_be_approved_for_the_same_time()
         {
             var library = await SeedAsync();
-            var room = await AddAsync(new RoomReservation
-            {
-                Id = Guid.NewGuid(),
-                SectionId = library.Room,
-                UserId = "reader-1",
-                StartUtc = Start,
-                EndUtc = Start.AddHours(2),
-                RequestedAtUtc = DateTime.UtcNow
-            });
+            var room = await AddAsync(RoomRequest(library.Room, "reader-1"));
             var table = await AddAsync(TableRequest(library.FirstTable, "reader-2"));
             var hold = new HoldUntilBothAreSaving();
 
@@ -75,17 +67,119 @@ namespace LibraryManagementSystem.Server.Tests.Data
             Assert.Equal(2, audit.Actions.Count);
         }
 
-        private async Task ApproveTableAsync(Guid id, IInterceptor hold)
+        // A rejection or cancellation changes only its own row, so the row's version is what protects it.
+        [PostgresFact]
+        public async Task A_rejection_cannot_overwrite_an_approval_it_did_not_see()
         {
-            await using var db = NewContext(hold);
-            // Approving never looks a user up, so the service needs no user manager here.
+            var library = await SeedAsync();
+            var id = await AddAsync(TableRequest(library.FirstTable, "reader-1"));
+            var approveMeanwhile = new RunBeforeFirstSave(() => ApproveTableAsync(id));
+
+            await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => RejectTableAsync(id, approveMeanwhile));
+
+            Assert.Equal(ReservationStatus.Approved, await TableStatusAsync(id));
+            Assert.Equal([AuditActions.TableApproved], audit.Actions);
+        }
+
+        [PostgresFact]
+        public async Task A_cancellation_cannot_overwrite_an_approval_it_did_not_see()
+        {
+            var library = await SeedAsync();
+            var id = await AddAsync(TableRequest(library.FirstTable, "reader-1"));
+            var approveMeanwhile = new RunBeforeFirstSave(() => ApproveTableAsync(id));
+
+            await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => CancelTableAsync(id, approveMeanwhile));
+
+            Assert.Equal(ReservationStatus.Approved, await TableStatusAsync(id));
+        }
+
+        // The other way round: the approval is run again, finds the request rejected and refuses.
+        [PostgresFact]
+        public async Task An_approval_cannot_overwrite_a_rejection_it_did_not_see()
+        {
+            var library = await SeedAsync();
+            var id = await AddAsync(TableRequest(library.FirstTable, "reader-1"));
+            var rejectMeanwhile = new RunBeforeFirstSave(() => RejectTableAsync(id));
+
+            await Assert.ThrowsAsync<ReservationException>(() => ApproveTableAsync(id, rejectMeanwhile));
+
+            Assert.Equal(ReservationStatus.Rejected, await TableStatusAsync(id));
+            Assert.Equal([AuditActions.TableRejected], audit.Actions);
+        }
+
+        [PostgresFact]
+        public async Task A_room_rejection_cannot_overwrite_an_approval_it_did_not_see()
+        {
+            var library = await SeedAsync();
+            var id = await AddAsync(RoomRequest(library.Room, "reader-1"));
+            var approveMeanwhile = new RunBeforeFirstSave(() => ApproveRoomAsync(id));
+
+            await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => RejectRoomAsync(id, approveMeanwhile));
+
+            Assert.Equal(ReservationStatus.Approved, await RoomStatusAsync(id));
+        }
+
+        [PostgresFact]
+        public async Task A_room_cancellation_cannot_overwrite_an_approval_it_did_not_see()
+        {
+            var library = await SeedAsync();
+            var id = await AddAsync(RoomRequest(library.Room, "reader-1"));
+            var approveMeanwhile = new RunBeforeFirstSave(() => ApproveRoomAsync(id));
+
+            await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => CancelRoomAsync(id, approveMeanwhile));
+
+            Assert.Equal(ReservationStatus.Approved, await RoomStatusAsync(id));
+        }
+
+        private async Task ApproveTableAsync(Guid id, params IInterceptor[] interceptors)
+        {
+            await using var db = NewContext(interceptors);
+            // Deciding and cancelling never look a user up, so the service needs no user manager here.
             await new TableReservationService(new UnitOfWork(db), null!, audit).ApproveAsync(id, "librarian");
         }
 
-        private async Task ApproveRoomAsync(Guid id, IInterceptor hold)
+        private async Task RejectTableAsync(Guid id, params IInterceptor[] interceptors)
         {
-            await using var db = NewContext(hold);
+            await using var db = NewContext(interceptors);
+            await new TableReservationService(new UnitOfWork(db), null!, audit).RejectAsync(id, "librarian", null);
+        }
+
+        private async Task CancelTableAsync(Guid id, params IInterceptor[] interceptors)
+        {
+            await using var db = NewContext(interceptors);
+            await new TableReservationService(new UnitOfWork(db), null!, audit).CancelAsync(id, "reader-1", isStaff: false);
+        }
+
+        private async Task ApproveRoomAsync(Guid id, params IInterceptor[] interceptors)
+        {
+            await using var db = NewContext(interceptors);
             await new RoomReservationService(new UnitOfWork(db), null!, audit).ApproveAsync(id, "librarian");
+        }
+
+        private async Task RejectRoomAsync(Guid id, params IInterceptor[] interceptors)
+        {
+            await using var db = NewContext(interceptors);
+            await new RoomReservationService(new UnitOfWork(db), null!, audit).RejectAsync(id, "librarian", null);
+        }
+
+        private async Task CancelRoomAsync(Guid id, params IInterceptor[] interceptors)
+        {
+            await using var db = NewContext(interceptors);
+            await new RoomReservationService(new UnitOfWork(db), null!, audit).CancelAsync(id, "reader-1", isStaff: false);
+        }
+
+        private async Task<ReservationStatus> TableStatusAsync(Guid id)
+        {
+            await using var db = NewContext();
+
+            return (await db.TableReservations.SingleAsync(r => r.Id == id)).Status;
+        }
+
+        private async Task<ReservationStatus> RoomStatusAsync(Guid id)
+        {
+            await using var db = NewContext();
+
+            return (await db.RoomReservations.SingleAsync(r => r.Id == id)).Status;
         }
 
         private static Task<Exception?[]> BothAsync(Func<Task> first, Func<Task> second) =>
@@ -102,6 +196,16 @@ namespace LibraryManagementSystem.Server.Tests.Data
         {
             Id = Guid.NewGuid(),
             TableId = tableId,
+            UserId = userId,
+            StartUtc = Start,
+            EndUtc = Start.AddHours(2),
+            RequestedAtUtc = DateTime.UtcNow
+        };
+
+        private static RoomReservation RoomRequest(Guid sectionId, string userId) => new()
+        {
+            Id = Guid.NewGuid(),
+            SectionId = sectionId,
             UserId = userId,
             StartUtc = Start,
             EndUtc = Start.AddHours(2),

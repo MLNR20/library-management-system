@@ -65,6 +65,11 @@ namespace LibraryManagementSystem.Server.Models
         [StringLength(IdempotencyKeyMaxLength)]
         public string? IdempotencyKey { get; set; }
 
+        // Optimistic concurrency token (PostgreSQL xmin), like Book.RowVersion: a rejection or cancellation made without
+        // seeing the latest change, such as an approval a moment earlier, fails with a 409 instead of overwriting it.
+        [Timestamp]
+        public uint RowVersion { get; set; }
+
         // Two reservations overlap in time when each starts before the other ends; touching ends do not.
         public bool OverlapsInTime(ReservationBase other) => StartUtc < other.EndUtc && other.StartUtc < EndUtc;
 
