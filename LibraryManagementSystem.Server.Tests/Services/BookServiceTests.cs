@@ -1,0 +1,149 @@
+using LibraryManagementSystem.Server.Dtos.Books;
+using LibraryManagementSystem.Server.Models;
+using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Tests.Fakes;
+
+namespace LibraryManagementSystem.Server.Tests.Services
+{
+    // Book create, read, update and delete through the generic repository, with no database.
+    public class BookServiceTests
+    {
+        private readonly InMemoryUnitOfWork unitOfWork = new();
+        private readonly BookService service;
+
+        private readonly Genre fiction = new() { Id = Guid.NewGuid(), Name = "Fiction" };
+        private readonly Genre poetry = new() { Id = Guid.NewGuid(), Name = "Poetry" };
+        private readonly Author herbert = new() { Id = Guid.NewGuid(), Name = "Frank Herbert" };
+        private readonly Author homer = new() { Id = Guid.NewGuid(), Name = "Homer" };
+        private readonly Language english = new() { Id = Guid.NewGuid(), Name = "English", Code = "en" };
+        private readonly Row row;
+
+        public BookServiceTests()
+        {
+            var floor = new Floor { Id = Guid.NewGuid(), Name = "Ground" };
+            var shelf = new Shelf { Id = Guid.NewGuid(), Name = "A", Floor = floor, FloorId = floor.Id };
+            row = new Row { Id = Guid.NewGuid(), Name = "A1", Shelf = shelf, ShelfId = shelf.Id };
+
+            unitOfWork.Fake<Genre>().Items.AddRange([fiction, poetry]);
+            unitOfWork.Fake<Author>().Items.AddRange([herbert, homer]);
+            unitOfWork.Fake<Language>().Items.Add(english);
+            unitOfWork.Fake<Row>().Items.Add(row);
+            service = new BookService(unitOfWork);
+        }
+
+        private List<Book> SavedBooks => unitOfWork.Fake<Book>().Items;
+
+        private BookRequest Request(
+            string title = "Dune", Guid? genreId = null, Guid? authorId = null, BookStatus status = BookStatus.Available) =>
+            new(title, "9780441013593", null, 600, status, new DateOnly(2024, 1, 1), genreId ?? fiction.Id,
+                [authorId ?? herbert.Id], [english.Id], [row.Id]);
+
+        // ---- Create ----
+
+        [Fact]
+        public async Task Create_saves_the_book_with_its_genre_authors_languages_and_rows()
+        {
+            var created = await service.CreateAsync(Request());
+
+            var saved = Assert.Single(SavedBooks);
+            Assert.NotEqual(Guid.Empty, created.Id);
+            Assert.Equal(saved.Id, created.Id);
+            Assert.Equal("Fiction", created.GenreName);
+            Assert.Equal("Frank Herbert", Assert.Single(created.Authors).Name);
+            Assert.Equal(english.Id, Assert.Single(created.Languages).Id);
+            Assert.Equal(row.Id, Assert.Single(created.Rows).Id);
+            Assert.Equal(1, unitOfWork.Saves);
+        }
+
+        [Fact]
+        public async Task Create_with_an_unknown_author_saves_nothing()
+        {
+            var missing = Guid.NewGuid();
+
+            var error = await Assert.ThrowsAsync<KeyNotFoundException>(() => service.CreateAsync(Request(authorId: missing)));
+
+            Assert.Contains(missing.ToString(), error.Message);
+            Assert.Empty(SavedBooks);
+            Assert.Equal(0, unitOfWork.Saves);
+        }
+
+        [Fact]
+        public async Task Create_cannot_catalogue_a_book_as_borrowed()
+        {
+            await Assert.ThrowsAsync<BookStateException>(() => service.CreateAsync(Request(status: BookStatus.Borrowed)));
+
+            Assert.Empty(SavedBooks);
+        }
+
+        // ---- Read ----
+
+        [Fact]
+        public async Task GetAll_lists_books_by_title()
+        {
+            await service.CreateAsync(Request("The Odyssey"));
+            await service.CreateAsync(Request("Dune"));
+
+            var books = await service.GetAllAsync();
+
+            Assert.Equal(["Dune", "The Odyssey"], books.Select(b => b.Title));
+        }
+
+        [Fact]
+        public async Task GetById_returns_the_book()
+        {
+            var created = await service.CreateAsync(Request());
+
+            var found = await service.GetByIdAsync(created.Id);
+
+            Assert.Equal("Dune", found?.Title);
+        }
+
+        [Fact]
+        public async Task GetById_returns_null_for_an_unknown_book()
+        {
+            Assert.Null(await service.GetByIdAsync(Guid.NewGuid()));
+        }
+
+        // ---- Update ----
+
+        [Fact]
+        public async Task Update_replaces_the_details_and_relations()
+        {
+            var created = await service.CreateAsync(Request());
+
+            var updated = await service.UpdateAsync(created.Id, Request("The Odyssey", poetry.Id, homer.Id));
+
+            Assert.Equal("The Odyssey", updated?.Title);
+            Assert.Equal("Poetry", updated?.GenreName);
+            var saved = Assert.Single(SavedBooks);
+            Assert.Same(homer, Assert.Single(saved.Authors));
+            Assert.Equal(2, unitOfWork.Saves);
+        }
+
+        [Fact]
+        public async Task Update_of_an_unknown_book_returns_null_and_saves_nothing()
+        {
+            Assert.Null(await service.UpdateAsync(Guid.NewGuid(), Request()));
+            Assert.Equal(0, unitOfWork.Saves);
+        }
+
+        // ---- Delete ----
+
+        [Fact]
+        public async Task Delete_removes_the_book()
+        {
+            var created = await service.CreateAsync(Request());
+
+            Assert.True(await service.DeleteAsync(created.Id));
+
+            Assert.Empty(SavedBooks);
+        }
+
+        [Fact]
+        public async Task Delete_of_an_unknown_book_returns_false_and_saves_nothing()
+        {
+            Assert.False(await service.DeleteAsync(Guid.NewGuid()));
+            Assert.Equal(0, unitOfWork.Saves);
+        }
+    }
+}
