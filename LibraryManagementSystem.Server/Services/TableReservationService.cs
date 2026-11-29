@@ -129,27 +129,41 @@ namespace LibraryManagementSystem.Server.Services
 
         public async Task<TableReservationDto?> ApproveAsync(Guid id, string deciderName, CancellationToken cancellationToken = default)
         {
-            var reservation = await FindTrackedAsync(id, cancellationToken);
+            TableReservation? reservation = null;
+
+            // Looking for a clash and saving the approval must act as one step, or two librarians approving at the same
+            // moment could both find the table free.
+            await unitOfWork.ExecuteSerializableAsync(async token =>
+            {
+                reservation = await FindTrackedAsync(id, token);
+                if (reservation is null)
+                {
+                    return;
+                }
+
+                var tableId = reservation.TableId;
+                var now = DateTime.UtcNow;
+                var approved = await unitOfWork.Repository<TableReservation>().Query()
+                    .Where(r => r.TableId == tableId && r.Status == ReservationStatus.Approved && r.EndUtc > now)
+                    .ToListAsync(token);
+
+                // A table in a reserved reading room is part of that room for the time.
+                var sectionId = reservation.Table.SectionId;
+                var approvedRooms = sectionId is null
+                    ? []
+                    : await unitOfWork.Repository<RoomReservation>().Query()
+                        .Where(r => r.SectionId == sectionId && r.Status == ReservationStatus.Approved && r.EndUtc > now)
+                        .ToListAsync(token);
+
+                reservation.Approve(deciderName, now, approved, approvedRooms);
+                await unitOfWork.SaveChangesAsync(token);
+            }, cancellationToken);
+
             if (reservation is null)
             {
                 return null;
             }
 
-            var now = DateTime.UtcNow;
-            var approved = await unitOfWork.Repository<TableReservation>().Query()
-                .Where(r => r.TableId == reservation.TableId && r.Status == ReservationStatus.Approved && r.EndUtc > now)
-                .ToListAsync(cancellationToken);
-
-            // A table in a reserved reading room is part of that room for the time.
-            var sectionId = reservation.Table.SectionId;
-            var approvedRooms = sectionId is null
-                ? []
-                : await unitOfWork.Repository<RoomReservation>().Query()
-                    .Where(r => r.SectionId == sectionId && r.Status == ReservationStatus.Approved && r.EndUtc > now)
-                    .ToListAsync(cancellationToken);
-
-            reservation.Approve(deciderName, now, approved, approvedRooms);
-            await unitOfWork.SaveChangesAsync(cancellationToken);
             await audit.WriteAsync(
                 AuditActions.TableApproved,
                 target: $"{reservation.Table.Name}: {reservation.User.UserName}",
