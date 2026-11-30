@@ -1,8 +1,8 @@
 using LibraryManagementSystem.Server.Data;
-using LibraryManagementSystem.Server.Dtos.AuditLogs;
 using LibraryManagementSystem.Server.Models;
 using LibraryManagementSystem.Server.Repositories;
 using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Tests.Fakes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
@@ -243,26 +243,6 @@ namespace LibraryManagementSystem.Server.Tests.Data
             await db.SaveChangesAsync();
 
             return (room.Id, first.Id, second.Id);
-        }
-
-        private sealed class RecordingAudit : IAuditService
-        {
-            public System.Collections.Concurrent.ConcurrentQueue<string> Actions { get; } = new();
-
-            public Task WriteAsync(
-                string action, bool success = true, string? target = null, string? details = null,
-                string? userId = null, string? userName = null, CancellationToken cancellationToken = default)
-            {
-                Actions.Enqueue(action);
-
-                return Task.CompletedTask;
-            }
-
-            public Task<PagedResult<AuditLogDto>> QueryAsync(AuditLogQuery query, CancellationToken cancellationToken = default) =>
-                throw new NotSupportedException();
-
-            public Task<IReadOnlyList<string>> GetActionsAsync(CancellationToken cancellationToken = default) =>
-                throw new NotSupportedException();
         }
     }
 }

@@ -25,11 +25,11 @@ namespace LibraryManagementSystem.Server.Tests.Data
                 .Options);
 
         // The database, repositories and Identity wired up as in Program.cs, for code that asks the container for them.
-        protected ServiceProvider NewServices()
+        protected ServiceProvider NewServices(params IInterceptor[] interceptors)
         {
             var services = new ServiceCollection();
             services.AddLogging();
-            services.AddScoped(_ => NewContext());
+            services.AddScoped(_ => NewContext(interceptors));
             services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
             services.AddScoped<IUnitOfWork, UnitOfWork>();
             services.AddIdentityCore<ApplicationUser>()
