@@ -17,8 +17,9 @@ namespace LibraryManagementSystem.Server.Services
         Task<IReadOnlyList<RoomBusySlotDto>> GetBusySlotsAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken = default);
 
         // Files a pending request. Throws KeyNotFoundException (room or user missing) and ReservationException (rule broken).
-        // With an idempotencyKey a repeat of the same request by the same user returns the reservation it already filed
-        // instead of a second one; the same key for a different room or time is a ReservationException.
+        // Times are cut to whole minutes. With an idempotencyKey a repeat of the same request by the same user returns the
+        // reservation it already filed instead of a second one; the same key for a different room, time or note is a
+        // ReservationException.
         Task<RoomReservationDto> RequestAsync(
             string requesterId, RoomReservationRequest request, string? idempotencyKey = null, CancellationToken cancellationToken = default);
 
@@ -81,36 +82,38 @@ namespace LibraryManagementSystem.Server.Services
             string requesterId, RoomReservationRequest request, string? idempotencyKey = null, CancellationToken cancellationToken = default)
         {
             idempotencyKey = string.IsNullOrWhiteSpace(idempotencyKey) ? null : idempotencyKey.Trim();
-            var startUtc = AsUtc(request.StartUtc);
-            var endUtc = AsUtc(request.EndUtc);
+            // Whole minutes survive a round trip through the database unchanged, so a retry compares equal.
+            var startUtc = ToWholeMinute(AsUtc(request.StartUtc));
+            var endUtc = ToWholeMinute(AsUtc(request.EndUtc));
 
-            if (idempotencyKey is not null)
-            {
-                var replay = await FindByKeyAsync(requesterId, idempotencyKey, request.SectionId, startUtc, endUtc, cancellationToken);
-                if (replay is not null)
-                {
-                    return replay;
-                }
-            }
+            RoomReservationDto? replay = null;
+            RoomReservation? reservation = null;
 
-            var user = await userManager.FindByIdAsync(requesterId)
-                ?? throw new KeyNotFoundException($"User {requesterId} was not found.");
-            var section = await unitOfWork.Sections.GetByIdAsync(request.SectionId, cancellationToken)
-                ?? throw new KeyNotFoundException($"Reading room {request.SectionId} was not found.");
-
-            var roles = await userManager.GetRolesAsync(user);
-            var reservation = RoomReservation.Request(section, user, roles, startUtc, endUtc, request.Note, DateTime.UtcNow);
-            reservation.IdempotencyKey = idempotencyKey;
-
-            await unitOfWork.Repository<RoomReservation>().AddAsync(reservation, cancellationToken);
             try
             {
-                await unitOfWork.SaveChangesAsync(cancellationToken);
+                // Checking the rules and saving must act as one step, or requests sent at the same moment could each pass
+                // the per-student limits.
+                await unitOfWork.ExecuteSerializableAsync(async token =>
+                {
+                    replay = idempotencyKey is null
+                        ? null
+                        : await FindByKeyAsync(requesterId, idempotencyKey, request, startUtc, endUtc, token);
+                    if (replay is not null)
+                    {
+                        return;
+                    }
+
+                    reservation = await NewRequestAsync(requesterId, request, startUtc, endUtc, token);
+                    reservation.IdempotencyKey = idempotencyKey;
+
+                    await unitOfWork.Repository<RoomReservation>().AddAsync(reservation, token);
+                    await unitOfWork.SaveChangesAsync(token);
+                }, cancellationToken);
             }
             catch (DbUpdateException) when (idempotencyKey is not null)
             {
                 // Two copies of the same request raced and the other one saved first: answer with its reservation.
-                var winner = await FindByKeyAsync(requesterId, idempotencyKey, request.SectionId, startUtc, endUtc, cancellationToken);
+                var winner = await FindByKeyAsync(requesterId, idempotencyKey, request, startUtc, endUtc, cancellationToken);
                 if (winner is null)
                 {
                     throw;
@@ -119,10 +122,15 @@ namespace LibraryManagementSystem.Server.Services
                 return winner;
             }
 
+            if (replay is not null)
+            {
+                return replay;
+            }
+
             await audit.WriteAsync(
                 AuditActions.RoomRequested,
-                target: $"{section.Name}: {user.UserName}",
-                details: $"{reservation.StartUtc:yyyy-MM-dd HH:mm} to {reservation.EndUtc:HH:mm} UTC",
+                target: $"{reservation!.Section.Name}: {reservation.User.UserName}",
+                details: $"{reservation.StartUtc:yyyy-MM-dd HH:mm} to {reservation.EndUtc:yyyy-MM-dd HH:mm} UTC",
                 cancellationToken: cancellationToken);
 
             return ToDto(reservation);
@@ -213,9 +221,45 @@ namespace LibraryManagementSystem.Server.Services
             return ToDto(reservation);
         }
 
+        // The reservation to file for this request, once every rule allows it.
+        private async Task<RoomReservation> NewRequestAsync(
+            string requesterId, RoomReservationRequest request, DateTime startUtc, DateTime endUtc, CancellationToken cancellationToken)
+        {
+            var user = await userManager.FindByIdAsync(requesterId)
+                ?? throw new KeyNotFoundException($"User {requesterId} was not found.");
+            var section = await unitOfWork.Sections.GetByIdAsync(request.SectionId, cancellationToken)
+                ?? throw new KeyNotFoundException($"Reading room {request.SectionId} was not found.");
+
+            var roles = await userManager.GetRolesAsync(user);
+            var now = DateTime.UtcNow;
+            var reservation = RoomReservation.Request(section, user, roles, startUtc, endUtc, request.Note, now);
+
+            var sectionId = section.Id;
+            var ownUpcoming = await unitOfWork.Repository<RoomReservation>().Query()
+                .Where(r => r.UserId == requesterId && r.EndUtc > now
+                    && (r.Status == ReservationStatus.Pending || r.Status == ReservationStatus.Approved))
+                .ToListAsync(cancellationToken);
+            var approvedRooms = await unitOfWork.Repository<RoomReservation>().Query()
+                .Where(r => r.SectionId == sectionId && r.Status == ReservationStatus.Approved
+                    && r.StartUtc < endUtc && r.EndUtc > startUtc)
+                .ToListAsync(cancellationToken);
+            var approvedTables = await (
+                from table in unitOfWork.Repository<StudyTable>().Query().Where(t => t.SectionId == sectionId)
+                join booking in unitOfWork.Repository<TableReservation>().Query()
+                    .Where(r => r.Status == ReservationStatus.Approved && r.StartUtc < endUtc && r.EndUtc > startUtc)
+                    on table.Id equals booking.TableId
+                select booking)
+                .ToListAsync(cancellationToken);
+
+            reservation.EnsureCanBeFiled(ownUpcoming, approvedRooms, approvedTables);
+
+            return reservation;
+        }
+
         // The reservation this user already filed under the key, or null. Throws when the key was used for something else.
         private async Task<RoomReservationDto?> FindByKeyAsync(
-            string userId, string key, Guid sectionId, DateTime startUtc, DateTime endUtc, CancellationToken cancellationToken)
+            string userId, string key, RoomReservationRequest request, DateTime startUtc, DateTime endUtc,
+            CancellationToken cancellationToken)
         {
             var existing = await WithRelations(unitOfWork.Repository<RoomReservation>().Query())
                 .FirstOrDefaultAsync(r => r.UserId == userId && r.IdempotencyKey == key, cancellationToken);
@@ -225,7 +269,7 @@ namespace LibraryManagementSystem.Server.Services
                 return null;
             }
 
-            if (!existing.IsSameRequestAs(sectionId, startUtc, endUtc))
+            if (!existing.IsSameRequestAs(request.SectionId, startUtc, endUtc, request.Note))
             {
                 throw new ReservationException("This Idempotency-Key was already used for a different reservation request.");
             }
@@ -243,6 +287,8 @@ namespace LibraryManagementSystem.Server.Services
         // JSON dates without an offset arrive as Unspecified; the API contract is that they are UTC.
         private static DateTime AsUtc(DateTime value) =>
             value.Kind == DateTimeKind.Local ? value.ToUniversalTime() : DateTime.SpecifyKind(value, DateTimeKind.Utc);
+
+        private static DateTime ToWholeMinute(DateTime value) => value.AddTicks(-(value.Ticks % TimeSpan.TicksPerMinute));
 
         // A date without Kind Utc is written to JSON without a "Z", which a browser then reads as local time, and
         // PostgreSQL refuses to store it. Everything here is UTC, so say so.

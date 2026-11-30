@@ -153,7 +153,7 @@ namespace LibraryManagementSystem.Server.Validators
     {
         public RejectReservationRequestValidator()
         {
-            RuleFor(x => x.Reason).MaximumLength(TableReservation.NoteMaxLength);
+            RuleFor(x => x.Reason).MaximumLength(ReservationBase.NoteMaxLength);
         }
     }
 

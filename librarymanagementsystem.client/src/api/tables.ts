@@ -69,8 +69,12 @@ export interface TableReservationRequest {
     note: string | null;
 }
 
-/** A reservation lasts at most this long (mirrors TableReservation.MaxDuration on the server). */
+/** A reservation lasts at most this long (mirrors ReservationBase.MaxDuration on the server). */
 export const MAX_RESERVATION_HOURS = 4;
+/** ...and at least this long (ReservationBase.MinDuration). */
+export const MIN_RESERVATION_MINUTES = 30;
+/** How far ahead a reservation may start (ReservationBase.MaxAdvance). */
+export const MAX_ADVANCE_DAYS = 30;
 
 export const tableHooks = createCrudHooks<StudyTable, StudyTableRequest>('tables');
 
