@@ -1,6 +1,9 @@
 using LibraryManagementSystem.Server.Data;
+using LibraryManagementSystem.Server.Repositories;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace LibraryManagementSystem.Server.Tests.Data
@@ -20,6 +23,21 @@ namespace LibraryManagementSystem.Server.Tests.Data
                     npgsql => npgsql.EnableRetryOnFailure())
                 .AddInterceptors(interceptors)
                 .Options);
+
+        // The database, repositories and Identity wired up as in Program.cs, for code that asks the container for them.
+        protected ServiceProvider NewServices()
+        {
+            var services = new ServiceCollection();
+            services.AddLogging();
+            services.AddScoped(_ => NewContext());
+            services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
+            services.AddScoped<IUnitOfWork, UnitOfWork>();
+            services.AddIdentityCore<ApplicationUser>()
+                .AddRoles<IdentityRole>()
+                .AddEntityFrameworkStores<ApplicationDbContext>();
+
+            return services.BuildServiceProvider(validateScopes: true);
+        }
 
         public async Task InitializeAsync()
         {

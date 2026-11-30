@@ -1,6 +1,8 @@
 using System.Text.RegularExpressions;
 using LibraryManagementSystem.Server.Models;
+using LibraryManagementSystem.Server.Repositories;
 using LibraryManagementSystem.Server.Settings;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace LibraryManagementSystem.Server.Data
@@ -491,15 +493,15 @@ namespace LibraryManagementSystem.Server.Data
         public static async Task SeedAsync(IServiceProvider services, CancellationToken cancellationToken = default)
         {
             using var scope = services.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
             var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(CatalogueSeeder));
 
-            var genres = await EnsureGenresAsync(db, cancellationToken);
-            var authors = await EnsureAuthorsAsync(db, cancellationToken);
-            var languages = await EnsureLanguagesAsync(db, cancellationToken);
-            var (rowByGenre, extended) = await EnsureShelvingAsync(db, cancellationToken);
+            var genres = await EnsureGenresAsync(unitOfWork, cancellationToken);
+            var authors = await EnsureAuthorsAsync(unitOfWork, cancellationToken);
+            var languages = await EnsureLanguagesAsync(unitOfWork, cancellationToken);
+            var (rowByGenre, extended) = await EnsureShelvingAsync(unitOfWork, cancellationToken);
 
-            var existingIsbns = (await db.Books.Select(b => b.Isbn).ToListAsync(cancellationToken)).ToHashSet();
+            var existingIsbns = (await Tracked(unitOfWork.Books).Select(b => b.Isbn).ToListAsync(cancellationToken)).ToHashSet();
             var added = 0;
 
             for (var index = 0; index < Books.Length; index++)
@@ -513,45 +515,45 @@ namespace LibraryManagementSystem.Server.Data
                 var book = BuildBook(seed, index, genres, authors, languages);
                 book.Rows.Add(rowByGenre[seed.Genre]);
 
-                db.Books.Add(book);
+                await unitOfWork.Books.AddAsync(book, cancellationToken);
                 added++;
             }
 
-            var moved = extended ? await ReshelveByGenreAsync(db, genres, rowByGenre, cancellationToken) : 0;
+            var moved = extended ? await ReshelveByGenreAsync(unitOfWork, genres, rowByGenre, cancellationToken) : 0;
 
             // A welcome notice for the landing page, only when no announcement is meant for the whole library yet.
-            if (!await db.Announcements.AnyAsync(a => a.FloorId == null, cancellationToken))
+            if (!await Tracked(unitOfWork.Repository<Announcement>()).AnyAsync(a => a.FloorId == null, cancellationToken))
             {
-                db.Announcements.Add(new Announcement
+                await unitOfWork.Repository<Announcement>().AddAsync(new Announcement
                 {
                     Id = Guid.NewGuid(),
                     Title = "Welcome to Alexandria",
                     Body = "<p>Our catalogue is open. You can now <strong>reserve a reading-room table</strong> from your student page; a librarian will confirm your request.</p>",
                     CreatedAt = DateTime.UtcNow
-                });
+                }, cancellationToken);
             }
 
-            await AddSampleAnnouncementsAsync(db, cancellationToken);
+            await AddSampleAnnouncementsAsync(unitOfWork, cancellationToken);
 
             // The shelves must exist in the database before a reading room can be attached to one.
-            await db.SaveChangesAsync(cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
 
-            var readingRooms = await EnsureReadingRoomsAsync(db, cancellationToken);
-            await db.SaveChangesAsync(cancellationToken);
-            await EnsureSecondFloorAsync(db, cancellationToken);
+            var readingRooms = await EnsureReadingRoomsAsync(unitOfWork, cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            await EnsureSecondFloorAsync(unitOfWork, cancellationToken);
 
             // Some tables for students to reserve, only when the library has none, shared out between the reading rooms.
-            var tables = await db.StudyTables.OrderBy(t => t.Name).ToListAsync(cancellationToken);
+            var tables = await Tracked(unitOfWork.Repository<StudyTable>()).OrderBy(t => t.Name).ToListAsync(cancellationToken);
             if (tables.Count == 0)
             {
                 int[] seats = [4, 4, 4, 6, 6, 8];
-                db.StudyTables.AddRange(seats.Select((count, i) => new StudyTable
+                await unitOfWork.Repository<StudyTable>().AddRangeAsync(seats.Select((count, i) => new StudyTable
                 {
                     Id = Guid.NewGuid(),
                     Name = $"Table {i + 1}",
                     Seats = count,
                     SectionId = readingRooms.Count == 0 ? null : readingRooms[i % readingRooms.Count].Id
-                }));
+                }), cancellationToken);
             }
             // Tables that were there before the reading rooms are shared out between them too, but only while no table is
             // in a room yet, so a librarian's own arrangement is never undone.
@@ -563,18 +565,22 @@ namespace LibraryManagementSystem.Server.Data
                 }
             }
 
-            await db.SaveChangesAsync(cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
 
-            var reservations = await EnsureReservationsAsync(db, cancellationToken);
-            await db.SaveChangesAsync(cancellationToken);
+            var reservations = await EnsureReservationsAsync(unitOfWork, cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
 
-            var more = await EnsureExpansionAsync(db, genres, authors, languages, cancellationToken);
+            var more = await EnsureExpansionAsync(unitOfWork, genres, authors, languages, cancellationToken);
 
             logger.LogInformation(
                 "Sample catalogue: {Added} books added, {Skipped} already there, {Moved} moved to their genre's row, {Reservations} table and room reservations added; "
                 + "bigger library: {Shelves} shelves, {Rooms} rooms, {Tables} tables, {MoreBooks} books added",
                 added, Books.Length - added, moved, reservations, more.Shelves, more.Rooms, more.Tables, more.Books);
         }
+
+        // A query whose results are tracked, so that changing or linking them is saved.
+        private static IQueryable<T> Tracked<T>(IRepository<T> repository) where T : class =>
+            repository.Query(asNoTracking: false);
 
         private static Book BuildBook(
             BookSeed seed, int index, Dictionary<string, Genre> genres, Dictionary<string, Author> authors, Dictionary<string, Language> languages)
@@ -600,15 +606,15 @@ namespace LibraryManagementSystem.Server.Data
         // rooms in ExpansionRooms, tables for every room, and the expansion books spread over the rows that are still empty.
         // Everything is topped up, never replaced, so running it again adds nothing.
         private static async Task<(int Shelves, int Rooms, int Tables, int Books)> EnsureExpansionAsync(
-            ApplicationDbContext db, Dictionary<string, Genre> genres, Dictionary<string, Author> authors,
+            IUnitOfWork unitOfWork, Dictionary<string, Genre> genres, Dictionary<string, Author> authors,
             Dictionary<string, Language> languages, CancellationToken cancellationToken)
         {
-            var floors = (await db.Floors.ToListAsync(cancellationToken)).OrderBy(f => f.Name).ToList();
+            var floors = (await Tracked(unitOfWork.Floors).ToListAsync(cancellationToken)).OrderBy(f => f.Name).ToList();
             Floor? FloorAt(int rank) => floors.FirstOrDefault(f => FloorRank(f.Name) == rank);
 
             // Shelves. New ones are named after every shelf there is, so they sort after the old ones on their floor and the
             // old shelves keep their wings.
-            var shelfNames = await db.Shelves.Select(s => s.Name).ToListAsync(cancellationToken);
+            var shelfNames = await Tracked(unitOfWork.Shelves).Select(s => s.Name).ToListAsync(cancellationToken);
             var shelvesAdded = 0;
             foreach (var rank in new[] { 0, 1, 2 })
             {
@@ -618,30 +624,30 @@ namespace LibraryManagementSystem.Server.Data
                     continue;
                 }
 
-                var count = await db.Shelves.CountAsync(s => s.FloorId == floor.Id, cancellationToken);
+                var count = await Tracked(unitOfWork.Shelves).CountAsync(s => s.FloorId == floor.Id, cancellationToken);
                 for (; count < ShelvesPerFloor; count++)
                 {
                     var shelf = new Shelf { Id = Guid.NewGuid(), Name = NextShelfName(shelfNames), FloorId = floor.Id };
-                    db.Shelves.Add(shelf);
+                    await unitOfWork.Shelves.AddAsync(shelf, cancellationToken);
                     shelfNames.Add(shelf.Name);
                     var rowNames = new List<string>();
                     for (var number = 0; number < RowsPerShelf; number++)
                     {
                         var name = NextRowName(shelf.Name, rowNames);
                         rowNames.Add(name);
-                        db.Rows.Add(new Row { Id = Guid.NewGuid(), Name = name, ShelfId = shelf.Id });
+                        await unitOfWork.Rows.AddAsync(new Row { Id = Guid.NewGuid(), Name = name, ShelfId = shelf.Id }, cancellationToken);
                     }
 
                     shelvesAdded++;
                 }
             }
 
-            await db.SaveChangesAsync(cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
 
             // Rooms: each on a free shelf of its floor, the one at its place in name order or else the next one in the same wing.
             var roomsAdded = 0;
-            var takenShelves = (await db.Sections.Select(s => s.ShelfId).ToListAsync(cancellationToken)).ToHashSet();
-            var roomNames = (await db.Sections.Select(s => s.Name).ToListAsync(cancellationToken)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var takenShelves = (await Tracked(unitOfWork.Sections).Select(s => s.ShelfId).ToListAsync(cancellationToken)).ToHashSet();
+            var roomNames = (await Tracked(unitOfWork.Sections).Select(s => s.Name).ToListAsync(cancellationToken)).ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var seed in ExpansionRooms.Where(r => !roomNames.Contains(r.Name)))
             {
                 var floor = FloorAt(seed.FloorRank);
@@ -650,7 +656,7 @@ namespace LibraryManagementSystem.Server.Data
                     continue;
                 }
 
-                var shelves = (await db.Shelves.Where(s => s.FloorId == floor.Id).ToListAsync(cancellationToken))
+                var shelves = (await Tracked(unitOfWork.Shelves).Where(s => s.FloorId == floor.Id).ToListAsync(cancellationToken))
                     .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).ToList();
                 var home = new[] { seed.ShelfIndex, seed.ShelfIndex + 4 }
                     .Where(i => i < shelves.Count).Select(i => shelves[i]).FirstOrDefault(s => !takenShelves.Contains(s.Id));
@@ -660,11 +666,11 @@ namespace LibraryManagementSystem.Server.Data
                 }
 
                 takenShelves.Add(home.Id);
-                db.Sections.Add(new Section { Id = Guid.NewGuid(), Name = seed.Name, FloorId = floor.Id, ShelfId = home.Id, Model = seed.Model });
+                await unitOfWork.Sections.AddAsync(new Section { Id = Guid.NewGuid(), Name = seed.Name, FloorId = floor.Id, ShelfId = home.Id, Model = seed.Model }, cancellationToken);
                 roomsAdded++;
             }
 
-            await db.SaveChangesAsync(cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
 
             // Tables: every room is topped up to the number of seats listed for it.
             var wanted = ExpansionRooms.ToDictionary(r => r.Name, r => r.Seats, StringComparer.OrdinalIgnoreCase);
@@ -674,32 +680,32 @@ namespace LibraryManagementSystem.Server.Data
             }
 
             var tablesAdded = 0;
-            var rooms = await db.Sections.Where(s => s.Model == SectionModel.ReadingRoom || s.Model == SectionModel.StudyRoom).ToListAsync(cancellationToken);
+            var rooms = await Tracked(unitOfWork.Sections).Where(s => s.Model == SectionModel.ReadingRoom || s.Model == SectionModel.StudyRoom).ToListAsync(cancellationToken);
             foreach (var room in rooms.Where(r => wanted.ContainsKey(r.Name)))
             {
-                var have = await db.StudyTables.CountAsync(t => t.SectionId == room.Id, cancellationToken);
+                var have = await Tracked(unitOfWork.Repository<StudyTable>()).CountAsync(t => t.SectionId == room.Id, cancellationToken);
                 var seats = wanted[room.Name];
                 for (var number = have; number < seats.Length; number++)
                 {
-                    db.StudyTables.Add(new StudyTable
+                    await unitOfWork.Repository<StudyTable>().AddAsync(new StudyTable
                     {
                         Id = Guid.NewGuid(), Name = $"{room.Name} Table {number + 1}", Seats = seats[number], SectionId = room.Id
-                    });
+                    }, cancellationToken);
                     tablesAdded++;
                 }
             }
 
-            await db.SaveChangesAsync(cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
 
             // Books: the ones not in the library yet go onto the empty rows, in order, so each genre's books stand together and
             // every new shelf gets some. With no empty row they are added without a shelf.
-            var existingIsbns = (await db.Books.Select(b => b.Isbn).ToListAsync(cancellationToken)).ToHashSet();
+            var existingIsbns = (await Tracked(unitOfWork.Books).Select(b => b.Isbn).ToListAsync(cancellationToken)).ToHashSet();
             var newBooks = ExpansionBooks
                 .Select((seed, i) => (Seed: seed, Index: Books.Length + i))
                 .Where(x => !existingIsbns.Contains(IsbnFor(x.Index)))
                 .ToList();
 
-            var emptyRows = (await db.Rows.Where(r => !r.Books.Any()).Include(r => r.Shelf).ThenInclude(s => s.Floor).ToListAsync(cancellationToken))
+            var emptyRows = (await Tracked(unitOfWork.Rows).Where(r => !r.Books.Any()).Include(r => r.Shelf).ThenInclude(s => s.Floor).ToListAsync(cancellationToken))
                 .OrderBy(r => FloorRank(r.Shelf.Floor.Name)).ThenBy(r => r.Shelf.Floor.Name)
                 .ThenBy(r => r.Shelf.Name, StringComparer.OrdinalIgnoreCase).ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
                 .ToList();
@@ -713,20 +719,20 @@ namespace LibraryManagementSystem.Server.Data
                     book.Rows.Add(emptyRows[k * emptyRows.Count / newBooks.Count]);
                 }
 
-                db.Books.Add(book);
+                await unitOfWork.Books.AddAsync(book, cancellationToken);
             }
 
-            await db.SaveChangesAsync(cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
             return (shelvesAdded, roomsAdded, tablesAdded, newBooks.Count);
         }
 
         // Three sample announcements, each added only if none with its title exists: two for the whole library and one for
         // the second floor (for the whole library too when there is no second floor).
-        private static async Task AddSampleAnnouncementsAsync(ApplicationDbContext db, CancellationToken cancellationToken)
+        private static async Task AddSampleAnnouncementsAsync(IUnitOfWork unitOfWork, CancellationToken cancellationToken)
         {
-            var secondFloorId = (await db.Floors.ToListAsync(cancellationToken))
+            var secondFloorId = (await Tracked(unitOfWork.Floors).ToListAsync(cancellationToken))
                 .Where(f => FloorRank(f.Name) == 2).OrderBy(f => f.Name).Select(f => (Guid?)f.Id).FirstOrDefault();
-            var titles = (await db.Announcements.Select(a => a.Title).ToListAsync(cancellationToken)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var titles = (await Tracked(unitOfWork.Repository<Announcement>()).Select(a => a.Title).ToListAsync(cancellationToken)).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var now = DateTime.UtcNow;
 
             (string Title, string Body, Guid? FloorId, int DaysAgo)[] samples =
@@ -744,14 +750,14 @@ namespace LibraryManagementSystem.Server.Data
 
             foreach (var sample in samples.Where(s => !titles.Contains(s.Title)))
             {
-                db.Announcements.Add(new Announcement
+                await unitOfWork.Repository<Announcement>().AddAsync(new Announcement
                 {
                     Id = Guid.NewGuid(),
                     Title = sample.Title,
                     Body = sample.Body,
                     FloorId = sample.FloorId,
                     CreatedAt = now.AddDays(-sample.DaysAgo)
-                });
+                }, cancellationToken);
             }
         }
 
@@ -759,17 +765,18 @@ namespace LibraryManagementSystem.Server.Data
         // all, so a librarian's own data is never mixed with them. Some are over (approved, rejected, cancelled), some are
         // still to come (approved, pending). The approved ones never overlap, so every one could really have been approved.
         // Dates are relative to today, so the history always looks recent. Returns how many were added.
-        private static async Task<int> EnsureReservationsAsync(ApplicationDbContext db, CancellationToken cancellationToken)
+        private static async Task<int> EnsureReservationsAsync(IUnitOfWork unitOfWork, CancellationToken cancellationToken)
         {
-            if (await db.TableReservations.AnyAsync(cancellationToken) || await db.RoomReservations.AnyAsync(cancellationToken))
+            if (await unitOfWork.Repository<TableReservation>().AnyAsync(_ => true, cancellationToken)
+                || await unitOfWork.Repository<RoomReservation>().AnyAsync(_ => true, cancellationToken))
             {
                 return 0;
             }
 
             var student = await (
-                from user in db.Users
-                join userRole in db.UserRoles on user.Id equals userRole.UserId
-                join role in db.Roles on userRole.RoleId equals role.Id
+                from user in Tracked(unitOfWork.Repository<ApplicationUser>())
+                join userRole in Tracked(unitOfWork.Repository<IdentityUserRole<string>>()) on user.Id equals userRole.UserId
+                join role in Tracked(unitOfWork.Repository<IdentityRole>()) on userRole.RoleId equals role.Id
                 where user.IsActive && AppRoles.Borrowers.Contains(role.Name!)
                 orderby user.UserName
                 select user).FirstOrDefaultAsync(cancellationToken);
@@ -779,8 +786,8 @@ namespace LibraryManagementSystem.Server.Data
             }
 
             var today = DateTime.UtcNow.Date;
-            var tables = await db.StudyTables.Where(t => t.IsActive).OrderBy(t => t.Name).ToListAsync(cancellationToken);
-            var rooms = await db.Sections.Where(s => s.Model == SectionModel.ReadingRoom || s.Model == SectionModel.StudyRoom).OrderBy(s => s.Name).ToListAsync(cancellationToken);
+            var tables = await Tracked(unitOfWork.Repository<StudyTable>()).Where(t => t.IsActive).OrderBy(t => t.Name).ToListAsync(cancellationToken);
+            var rooms = await Tracked(unitOfWork.Sections).Where(s => s.Model == SectionModel.ReadingRoom || s.Model == SectionModel.StudyRoom).OrderBy(s => s.Name).ToListAsync(cancellationToken);
             const string decider = "demo";
             var added = 0;
 
@@ -821,8 +828,8 @@ namespace LibraryManagementSystem.Server.Data
                 foreach (var seed in seeds)
                 {
                     var table = TableAt(seed.Table);
-                    db.TableReservations.Add(Fill(
-                        new TableReservation { TableId = table.Id }, seed.Day, seed.From, seed.To, seed.Note, seed.Status, seed.Decision));
+                    await unitOfWork.Repository<TableReservation>().AddAsync(Fill(
+                        new TableReservation { TableId = table.Id }, seed.Day, seed.From, seed.To, seed.Note, seed.Status, seed.Decision), cancellationToken);
                     added++;
                 }
             }
@@ -841,8 +848,8 @@ namespace LibraryManagementSystem.Server.Data
                 foreach (var seed in seeds)
                 {
                     var room = RoomAt(seed.Room);
-                    db.RoomReservations.Add(Fill(
-                        new RoomReservation { SectionId = room.Id }, seed.Day, seed.From, seed.To, seed.Note, seed.Status, seed.Decision));
+                    await unitOfWork.Repository<RoomReservation>().AddAsync(Fill(
+                        new RoomReservation { SectionId = room.Id }, seed.Day, seed.From, seed.To, seed.Note, seed.Status, seed.Decision), cancellationToken);
                     added++;
                 }
             }
@@ -852,9 +859,9 @@ namespace LibraryManagementSystem.Server.Data
 
         // Two reading rooms for students, unless the library already has them. Each is a section on its own shelf; the 3D
         // map gives the wings of a floor their shelves in turn, so two shelves of one floor end up in different wings.
-        private static async Task<List<Section>> EnsureReadingRoomsAsync(ApplicationDbContext db, CancellationToken cancellationToken)
+        private static async Task<List<Section>> EnsureReadingRoomsAsync(IUnitOfWork unitOfWork, CancellationToken cancellationToken)
         {
-            var rooms = await db.Sections.Where(s => s.Model == SectionModel.ReadingRoom).OrderBy(s => s.Name).ToListAsync(cancellationToken);
+            var rooms = await Tracked(unitOfWork.Sections).Where(s => s.Model == SectionModel.ReadingRoom).OrderBy(s => s.Name).ToListAsync(cancellationToken);
             var missing = ReadingRoomNames.Where(name => rooms.All(r => !string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase))).ToList();
             if (rooms.Count >= ReadingRoomNames.Length || missing.Count == 0)
             {
@@ -862,9 +869,9 @@ namespace LibraryManagementSystem.Server.Data
             }
 
             // The floor with the most shelves (then by name), so each room can have a shelf, and so a wing, of its own.
-            var shelves = await db.Shelves.OrderBy(s => s.Name).ToListAsync(cancellationToken);
+            var shelves = await Tracked(unitOfWork.Shelves).OrderBy(s => s.Name).ToListAsync(cancellationToken);
             var floorId = shelves.GroupBy(s => s.FloorId).OrderByDescending(g => g.Count()).Select(g => (Guid?)g.Key).FirstOrDefault()
-                ?? (await db.Floors.OrderBy(f => f.Name).Select(f => (Guid?)f.Id).FirstOrDefaultAsync(cancellationToken));
+                ?? (await Tracked(unitOfWork.Floors).OrderBy(f => f.Name).Select(f => (Guid?)f.Id).FirstOrDefaultAsync(cancellationToken));
             if (floorId is null)
             {
                 return rooms;
@@ -876,14 +883,17 @@ namespace LibraryManagementSystem.Server.Data
             for (var i = 0; i < missing.Count && rooms.Count < ReadingRoomNames.Length; i++)
             {
                 // A floor with too few shelves gets an empty one for the room.
-                var shelf = free.Count > 0
-                    ? free.Dequeue()
-                    : db.Shelves.Add(new Shelf { Id = Guid.NewGuid(), Name = missing[i], FloorId = floorId.Value }).Entity;
+                if (!free.TryDequeue(out var shelf))
+                {
+                    shelf = new Shelf { Id = Guid.NewGuid(), Name = missing[i], FloorId = floorId.Value };
+                    await unitOfWork.Shelves.AddAsync(shelf, cancellationToken);
+                }
+
                 var room = new Section
                 {
                     Id = Guid.NewGuid(), Name = missing[i], FloorId = shelf.FloorId, ShelfId = shelf.Id, Model = SectionModel.ReadingRoom
                 };
-                db.Sections.Add(room);
+                await unitOfWork.Sections.AddAsync(room, cancellationToken);
                 rooms.Add(room);
             }
 
@@ -893,21 +903,21 @@ namespace LibraryManagementSystem.Server.Data
         // The second floor gets at least three shelves (the new ones empty, with three rows each) and a reading room of its
         // own with two tables, unless it has one already. The new shelves are named after the existing ones, so they come
         // last on the topmost floor and never shift where a genre is shelved. A library with no second floor is left as it is.
-        private static async Task EnsureSecondFloorAsync(ApplicationDbContext db, CancellationToken cancellationToken)
+        private static async Task EnsureSecondFloorAsync(IUnitOfWork unitOfWork, CancellationToken cancellationToken)
         {
-            var floor = (await db.Floors.ToListAsync(cancellationToken)).Where(f => FloorRank(f.Name) == 2).OrderBy(f => f.Name).FirstOrDefault();
+            var floor = (await Tracked(unitOfWork.Floors).ToListAsync(cancellationToken)).Where(f => FloorRank(f.Name) == 2).OrderBy(f => f.Name).FirstOrDefault();
             if (floor is null)
             {
                 return;
             }
 
-            var shelfNames = await db.Shelves.Select(s => s.Name).ToListAsync(cancellationToken);
-            var shelves = await db.Shelves.Where(s => s.FloorId == floor.Id).ToListAsync(cancellationToken);
+            var shelfNames = await Tracked(unitOfWork.Shelves).Select(s => s.Name).ToListAsync(cancellationToken);
+            var shelves = await Tracked(unitOfWork.Shelves).Where(s => s.FloorId == floor.Id).ToListAsync(cancellationToken);
 
             while (shelves.Count < MinShelvesOnSecondFloor)
             {
                 var shelf = new Shelf { Id = Guid.NewGuid(), Name = NextShelfName(shelfNames), FloorId = floor.Id };
-                db.Shelves.Add(shelf);
+                await unitOfWork.Shelves.AddAsync(shelf, cancellationToken);
                 shelves.Add(shelf);
                 shelfNames.Add(shelf.Name);
 
@@ -916,69 +926,69 @@ namespace LibraryManagementSystem.Server.Data
                 {
                     var name = NextRowName(shelf.Name, rowNames);
                     rowNames.Add(name);
-                    db.Rows.Add(new Row { Id = Guid.NewGuid(), Name = name, ShelfId = shelf.Id });
+                    await unitOfWork.Rows.AddAsync(new Row { Id = Guid.NewGuid(), Name = name, ShelfId = shelf.Id }, cancellationToken);
                 }
             }
 
-            if (await db.Sections.AnyAsync(s => s.FloorId == floor.Id && (s.Model == SectionModel.ReadingRoom || s.Model == SectionModel.StudyRoom), cancellationToken))
+            if (await Tracked(unitOfWork.Sections).AnyAsync(s => s.FloorId == floor.Id && (s.Model == SectionModel.ReadingRoom || s.Model == SectionModel.StudyRoom), cancellationToken))
             {
                 return;
             }
 
-            var taken = (await db.Sections.Select(s => s.ShelfId).ToListAsync(cancellationToken)).ToHashSet();
+            var taken = (await Tracked(unitOfWork.Sections).Select(s => s.ShelfId).ToListAsync(cancellationToken)).ToHashSet();
             var home = shelves.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).First(s => !taken.Contains(s.Id));
             var room = new Section
             {
                 Id = Guid.NewGuid(), Name = SecondFloorReadingRoomName, FloorId = floor.Id, ShelfId = home.Id, Model = SectionModel.StudyRoom
             };
-            db.Sections.Add(room);
+            await unitOfWork.Sections.AddAsync(room, cancellationToken);
 
             int[] seats = [6, 8];
-            db.StudyTables.AddRange(seats.Select((count, i) => new StudyTable
+            await unitOfWork.Repository<StudyTable>().AddRangeAsync(seats.Select((count, i) => new StudyTable
             {
                 Id = Guid.NewGuid(), Name = $"{SecondFloorReadingRoomName} Table {i + 1}", Seats = count, SectionId = room.Id
-            }));
+            }), cancellationToken);
         }
 
-        private static async Task<Dictionary<string, Genre>> EnsureGenresAsync(ApplicationDbContext db, CancellationToken cancellationToken)
+        private static async Task<Dictionary<string, Genre>> EnsureGenresAsync(IUnitOfWork unitOfWork, CancellationToken cancellationToken)
         {
-            var genres = await db.Genres.ToDictionaryAsync(g => g.Name, StringComparer.OrdinalIgnoreCase, cancellationToken);
+            var genres = await Tracked(unitOfWork.Genres).ToDictionaryAsync(g => g.Name, StringComparer.OrdinalIgnoreCase, cancellationToken);
 
             foreach (var seed in Genres.Where(seed => !genres.ContainsKey(seed.Name)))
             {
                 var genre = new Genre { Id = Guid.NewGuid(), Name = seed.Name, DeweyNumber = seed.Dewey, Description = seed.Description };
-                db.Genres.Add(genre);
+                await unitOfWork.Genres.AddAsync(genre, cancellationToken);
                 genres[genre.Name] = genre;
             }
 
             return genres;
         }
 
-        private static async Task<Dictionary<string, Author>> EnsureAuthorsAsync(ApplicationDbContext db, CancellationToken cancellationToken)
+        private static async Task<Dictionary<string, Author>> EnsureAuthorsAsync(IUnitOfWork unitOfWork, CancellationToken cancellationToken)
         {
-            var authors = await db.Authors.ToDictionaryAsync(a => a.Name, StringComparer.OrdinalIgnoreCase, cancellationToken);
+            var authors = await Tracked(unitOfWork.Authors).ToDictionaryAsync(a => a.Name, StringComparer.OrdinalIgnoreCase, cancellationToken);
             var names = Books.Concat(ExpansionBooks).SelectMany(b => b.Authors.Split(';', StringSplitOptions.TrimEntries)).Distinct();
 
             foreach (var name in names.Where(name => !authors.ContainsKey(name)))
             {
                 var author = new Author { Id = Guid.NewGuid(), Name = name };
-                db.Authors.Add(author);
+                await unitOfWork.Authors.AddAsync(author, cancellationToken);
                 authors[name] = author;
             }
 
             return authors;
         }
 
-        private static async Task<Dictionary<string, Language>> EnsureLanguagesAsync(ApplicationDbContext db, CancellationToken cancellationToken)
+        private static async Task<Dictionary<string, Language>> EnsureLanguagesAsync(IUnitOfWork unitOfWork, CancellationToken cancellationToken)
         {
-            var languages = await db.Languages.ToDictionaryAsync(l => l.Name, StringComparer.OrdinalIgnoreCase, cancellationToken);
+            var languages = await Tracked(unitOfWork.Languages).ToDictionaryAsync(l => l.Name, StringComparer.OrdinalIgnoreCase, cancellationToken);
             var wanted = new List<(string Name, string Code)> { (English, "en") };
             wanted.AddRange(Books.Concat(ExpansionBooks).Where(b => b.ExtraLanguage is not null).Select(b => b.ExtraLanguage!.Split(':')).Select(p => (p[0], p[1])));
 
             foreach (var (name, code) in wanted.Distinct().Where(l => !languages.ContainsKey(l.Name)))
             {
                 var language = new Language { Id = Guid.NewGuid(), Name = name, Code = code };
-                db.Languages.Add(language);
+                await unitOfWork.Languages.AddAsync(language, cancellationToken);
                 languages[name] = language;
             }
 
@@ -990,25 +1000,25 @@ namespace LibraryManagementSystem.Server.Data
         // shelves with fewer than three rows are topped up, then shelves of three rows are added, each on the floor with
         // the fewest shelves, and a library with no floors gets three. Says whether it had to extend the library.
         private static async Task<(Dictionary<string, Row> RowByGenre, bool Extended)> EnsureShelvingAsync(
-            ApplicationDbContext db, CancellationToken cancellationToken)
+            IUnitOfWork unitOfWork, CancellationToken cancellationToken)
         {
-            var floors = (await db.Floors.ToListAsync(cancellationToken)).OrderBy(f => FloorRank(f.Name)).ThenBy(f => f.Name).ToList();
-            var shelves = await db.Shelves.OrderBy(s => s.Name).ToListAsync(cancellationToken);
-            var rowsByShelf = (await db.Rows.OrderBy(r => r.Name).ToListAsync(cancellationToken))
+            var floors = (await Tracked(unitOfWork.Floors).ToListAsync(cancellationToken)).OrderBy(f => FloorRank(f.Name)).ThenBy(f => f.Name).ToList();
+            var shelves = await Tracked(unitOfWork.Shelves).OrderBy(s => s.Name).ToListAsync(cancellationToken);
+            var rowsByShelf = (await Tracked(unitOfWork.Rows).OrderBy(r => r.Name).ToListAsync(cancellationToken))
                 .GroupBy(r => r.ShelfId)
                 .ToDictionary(g => g.Key, g => g.ToList());
 
             List<Row> RowsOf(Shelf shelf) => rowsByShelf.TryGetValue(shelf.Id, out var rows) ? rows : rowsByShelf[shelf.Id] = [];
             int RowCount() => rowsByShelf.Values.Sum(rows => rows.Count);
 
-            void AddRow(Shelf shelf)
+            async Task AddRowAsync(Shelf shelf)
             {
                 var rows = RowsOf(shelf);
                 var row = new Row
                 {
                     Id = Guid.NewGuid(), Name = NextRowName(shelf.Name, rows.Select(r => r.Name).ToList()), Shelf = shelf, ShelfId = shelf.Id
                 };
-                db.Rows.Add(row);
+                await unitOfWork.Rows.AddAsync(row, cancellationToken);
                 rows.Add(row);
             }
 
@@ -1017,14 +1027,15 @@ namespace LibraryManagementSystem.Server.Data
             {
                 if (floors.Count == 0)
                 {
-                    floors.AddRange(DefaultFloorNames.Select(name => db.Floors.Add(new Floor { Id = Guid.NewGuid(), Name = name }).Entity));
+                    floors.AddRange(DefaultFloorNames.Select(name => new Floor { Id = Guid.NewGuid(), Name = name }));
+                    await unitOfWork.Floors.AddRangeAsync(floors, cancellationToken);
                 }
 
                 foreach (var shelf in shelves)
                 {
                     while (RowsOf(shelf).Count < RowsPerShelf && RowCount() < Genres.Length)
                     {
-                        AddRow(shelf);
+                        await AddRowAsync(shelf);
                     }
                 }
 
@@ -1036,12 +1047,12 @@ namespace LibraryManagementSystem.Server.Data
                     {
                         Id = Guid.NewGuid(), Name = NextShelfName(shelves.Select(s => s.Name).ToList()), Floor = floor, FloorId = floor.Id
                     };
-                    db.Shelves.Add(shelf);
+                    await unitOfWork.Shelves.AddAsync(shelf, cancellationToken);
                     shelves.Add(shelf);
 
                     for (var number = 0; number < RowsPerShelf; number++)
                     {
-                        AddRow(shelf);
+                        await AddRowAsync(shelf);
                     }
                 }
             }
@@ -1058,11 +1069,11 @@ namespace LibraryManagementSystem.Server.Data
         // Moves the sample books that are already in the library onto their genre's row. Only called in the run that gave
         // the library the rows for it, so a book a librarian moves afterwards stays where they put it.
         private static async Task<int> ReshelveByGenreAsync(
-            ApplicationDbContext db, Dictionary<string, Genre> genres, Dictionary<string, Row> rowByGenre, CancellationToken cancellationToken)
+            IUnitOfWork unitOfWork, Dictionary<string, Genre> genres, Dictionary<string, Row> rowByGenre, CancellationToken cancellationToken)
         {
             var rowByGenreId = rowByGenre.ToDictionary(pair => genres[pair.Key].Id, pair => pair.Value);
             var sampleIsbns = Enumerable.Range(0, Books.Length).Select(IsbnFor).ToList();
-            var books = await db.Books.Include(b => b.Rows).Where(b => sampleIsbns.Contains(b.Isbn)).ToListAsync(cancellationToken);
+            var books = await Tracked(unitOfWork.Books).Include(b => b.Rows).Where(b => sampleIsbns.Contains(b.Isbn)).ToListAsync(cancellationToken);
             var moved = 0;
 
             foreach (var book in books)

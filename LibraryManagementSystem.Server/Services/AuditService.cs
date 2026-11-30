@@ -1,14 +1,14 @@
 using System.Security.Claims;
-using LibraryManagementSystem.Server.Data;
 using LibraryManagementSystem.Server.Dtos.AuditLogs;
 using LibraryManagementSystem.Server.Mapping;
 using LibraryManagementSystem.Server.Models;
+using LibraryManagementSystem.Server.Repositories;
 using Microsoft.EntityFrameworkCore;
 
 namespace LibraryManagementSystem.Server.Services
 {
     public class AuditService(
-        ApplicationDbContext context,
+        IUnitOfWork unitOfWork,
         IHttpContextAccessor httpContextAccessor,
         ILogger<AuditService> logger) : IAuditService
     {
@@ -31,8 +31,8 @@ namespace LibraryManagementSystem.Server.Services
                     entry.UserName = AuditEntry.Truncate(userName, 256);
                 }
 
-                context.AuditLogs.Add(entry);
-                await context.SaveChangesAsync(cancellationToken);
+                await unitOfWork.Repository<AuditLog>().AddAsync(entry, cancellationToken);
+                await unitOfWork.SaveChangesAsync(cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -42,7 +42,7 @@ namespace LibraryManagementSystem.Server.Services
 
         public async Task<PagedResult<AuditLogDto>> QueryAsync(AuditLogQuery query, CancellationToken cancellationToken = default)
         {
-            var logs = context.AuditLogs.AsNoTracking();
+            var logs = unitOfWork.Repository<AuditLog>().Query();
 
             if (!string.IsNullOrWhiteSpace(query.Search))
             {
@@ -90,7 +90,8 @@ namespace LibraryManagementSystem.Server.Services
         }
 
         public async Task<IReadOnlyList<string>> GetActionsAsync(CancellationToken cancellationToken = default) =>
-            await context.AuditLogs.AsNoTracking().Select(l => l.Action).Distinct().OrderBy(a => a).ToListAsync(cancellationToken);
+            await unitOfWork.Repository<AuditLog>().Query()
+                .Select(l => l.Action).Distinct().OrderBy(a => a).ToListAsync(cancellationToken);
     }
 
     // Builds AuditLog rows; shared by AuditService and the SaveChanges interceptor so both record the same request context.

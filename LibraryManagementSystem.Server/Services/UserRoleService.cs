@@ -12,8 +12,7 @@ namespace LibraryManagementSystem.Server.Services
     public class UserRoleService(
         UserManager<ApplicationUser> userManager,
         RoleManager<IdentityRole> roleManager,
-        IUnitOfWork unitOfWork,
-        ApplicationDbContext context) : IUserRoleService
+        IUnitOfWork unitOfWork) : IUserRoleService
     {
         public async Task<IReadOnlyList<UserRolesDto>> GetUsersAsync(CancellationToken cancellationToken = default)
         {
@@ -21,8 +20,8 @@ namespace LibraryManagementSystem.Server.Services
 
             // One query for every user's roles instead of one per user.
             var assignments = await (
-                from userRole in context.UserRoles
-                join role in context.Roles on userRole.RoleId equals role.Id
+                from userRole in unitOfWork.Repository<IdentityUserRole<string>>().Query()
+                join role in unitOfWork.Repository<IdentityRole>().Query() on userRole.RoleId equals role.Id
                 select new { userRole.UserId, RoleName = role.Name! })
                 .ToListAsync(cancellationToken);
             var rolesByUser = assignments.ToLookup(a => a.UserId, a => a.RoleName);

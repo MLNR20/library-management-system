@@ -11,6 +11,9 @@ namespace LibraryManagementSystem.Server.Tests.Fakes
 
         public int Saves { get; private set; }
 
+        // Set to make the next saves fail, as an unreachable database would.
+        public Exception? SaveFailure { get; set; }
+
         public IRepository<Book> Books => Repository<Book>();
 
         public IRepository<Genre> Genres => Repository<Genre>();
@@ -43,6 +46,11 @@ namespace LibraryManagementSystem.Server.Tests.Fakes
 
         public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {
+            if (SaveFailure is not null)
+            {
+                return Task.FromException<int>(SaveFailure);
+            }
+
             Saves++;
             foreach (var repository in repositories.Values)
             {
