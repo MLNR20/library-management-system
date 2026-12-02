@@ -151,8 +151,8 @@ namespace LibraryManagementSystem.Server.Models
         // A note is stored trimmed, and a blank one not at all.
         protected static string? NormalizeNote(string? note) => string.IsNullOrWhiteSpace(note) ? null : note.Trim();
 
-        // Approving is a promise that the thing is free: it must be pending, not over, and the caller found no clash.
-        // clashMessage is what the caller found in the way, or null when nothing is.
+        // Approving is a promise that the thing is free: it must be pending, not over, its account still active, and the
+        // caller found no clash. clashMessage is what the caller found in the way, or null when nothing is. User must be loaded.
         protected void ApproveUnlessClashing(string deciderName, DateTime nowUtc, string? clashMessage)
         {
             EnsurePending("approved");
@@ -160,6 +160,11 @@ namespace LibraryManagementSystem.Server.Models
             if (EndUtc <= nowUtc)
             {
                 throw new ReservationException("This reservation has already passed and cannot be approved.");
+            }
+
+            if (!User.IsActive)
+            {
+                throw new ReservationException("This account is no longer active, so its reservation cannot be approved.");
             }
 
             if (clashMessage is not null)

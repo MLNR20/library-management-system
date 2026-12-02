@@ -11,7 +11,7 @@ namespace LibraryManagementSystem.Server.Services
         Task<IReadOnlyList<StudyTableDto>> GetAllAsync(bool includeInactive, CancellationToken cancellationToken = default);
 
         // Create and update throw KeyNotFoundException when request.SectionId does not exist and StudyTableException when
-        // that section is not a reading room.
+        // that section is not a reading room. Update also throws it when moving the table would double book it.
         Task<StudyTableDto> CreateAsync(StudyTableRequest request, CancellationToken cancellationToken = default);
 
         Task<StudyTableDto?> UpdateAsync(Guid id, StudyTableRequest request, CancellationToken cancellationToken = default);
@@ -46,18 +46,31 @@ namespace LibraryManagementSystem.Server.Services
 
         public async Task<StudyTableDto?> UpdateAsync(Guid id, StudyTableRequest request, CancellationToken cancellationToken = default)
         {
-            var table = await unitOfWork.Repository<StudyTable>().Query(asNoTracking: false)
-                .Include(t => t.Section)
-                .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
-            if (table is null)
+            StudyTable? table = null;
+
+            // Checking the new room and moving the table must act as one step, or an approval made at the same moment could
+            // book the table or the room in between. Approvals are serializable too, so the two see each other.
+            await unitOfWork.ExecuteSerializableAsync(async token =>
             {
-                return null;
-            }
+                table = await unitOfWork.Repository<StudyTable>().Query(asNoTracking: false)
+                    .Include(t => t.Section)
+                    .FirstOrDefaultAsync(t => t.Id == id, token);
+                if (table is null)
+                {
+                    return;
+                }
 
-            await ApplyAsync(table, request, cancellationToken);
-            await unitOfWork.SaveChangesAsync(cancellationToken);
+                var previousSectionId = table.SectionId;
+                await ApplyAsync(table, request, token);
+                if (table.Section is { } room && room.Id != previousSectionId)
+                {
+                    await EnsureNoClashAsync(table, room, token);
+                }
 
-            return ToDto(table);
+                await unitOfWork.SaveChangesAsync(token);
+            }, cancellationToken);
+
+            return table is null ? null : ToDto(table);
         }
 
         public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
@@ -77,6 +90,19 @@ namespace LibraryManagementSystem.Server.Services
             await unitOfWork.SaveChangesAsync(cancellationToken);
 
             return true;
+        }
+
+        private async Task EnsureNoClashAsync(StudyTable table, Section room, CancellationToken cancellationToken)
+        {
+            var now = DateTime.UtcNow;
+            var approvedOnTable = await unitOfWork.Repository<TableReservation>().Query()
+                .Where(r => r.TableId == table.Id && r.Status == ReservationStatus.Approved && r.EndUtc > now)
+                .ToListAsync(cancellationToken);
+            var approvedOnRoom = await unitOfWork.Repository<RoomReservation>().Query()
+                .Where(r => r.SectionId == room.Id && r.Status == ReservationStatus.Approved && r.EndUtc > now)
+                .ToListAsync(cancellationToken);
+
+            table.EnsureNoClashWithRoom(room, approvedOnTable, approvedOnRoom);
         }
 
         // Copies the request onto the table. The section, when given, must exist and be a reading room.

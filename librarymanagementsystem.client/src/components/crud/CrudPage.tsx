@@ -27,7 +27,8 @@ interface CrudPageProps<TDto extends { id: string }, TRequest, TSchema extends z
     fields: FormField<z.input<TSchema>>[];
     newDefaults?: DefaultValues<z.input<TSchema>>;
     toFormValues: (item: TDto) => DefaultValues<z.input<TSchema>>;
-    toRequest: (values: z.output<TSchema>) => TRequest;
+    /** `edited` is the item the form was filled from; undefined when adding one. */
+    toRequest: (values: z.output<TSchema>, edited?: TDto) => TRequest;
     /** Short name of an item, shown in the delete confirmation. */
     itemLabel: (item: TDto) => string;
     /** Show only the items that pass, for a page that manages one kind of a shared resource. Must be stable. */
@@ -106,7 +107,7 @@ export function CrudPage<
     async function handleSubmit(values: z.output<TSchema>) {
         setFormError(undefined);
         try {
-            const body = toRequest(values);
+            const body = toRequest(values, editing?.mode === 'edit' ? editing.item : undefined);
             if (editing?.mode === 'edit') {
                 await update.mutateAsync({ id: editing.item.id, body });
             } else {

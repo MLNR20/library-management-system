@@ -63,20 +63,29 @@ namespace LibraryManagementSystem.Server.Services
                 return new RefreshResult(RefreshOutcome.Invalid, null, null);
             }
 
-            var session = await unitOfWork.Repository<UserSession>().Query(asNoTracking: false)
-                .FirstOrDefaultAsync(s => s.Id == sessionId, cancellationToken);
-            if (session is null)
+            var result = new RefreshResult(RefreshOutcome.Invalid, null, null);
+
+            // A token works once. If two requests present it at the same moment, the one that saves second is run again, now
+            // finds it already replaced and is refused (Superseded).
+            await unitOfWork.ExecuteSerializableAsync(async token =>
             {
-                return new RefreshResult(RefreshOutcome.Invalid, null, null);
-            }
+                var session = await unitOfWork.Repository<UserSession>().Query(asNoTracking: false)
+                    .FirstOrDefaultAsync(s => s.Id == sessionId, token);
+                if (session is null)
+                {
+                    return;
+                }
 
-            var (newToken, newHash) = RefreshTokens.Create(session.Id);
-            var outcome = session.Rotate(presentedHash, newHash, DateTime.UtcNow, Lifetime);
+                var (newToken, newHash) = RefreshTokens.Create(session.Id);
+                var outcome = session.Rotate(presentedHash, newHash, DateTime.UtcNow, Lifetime);
 
-            // Saved for Reused too: that outcome has just revoked the session.
-            await unitOfWork.SaveChangesAsync(cancellationToken);
+                // Saved for Reused too: that outcome has just revoked the session.
+                await unitOfWork.SaveChangesAsync(token);
 
-            return new RefreshResult(outcome, session, outcome == RefreshOutcome.Rotated ? newToken : null);
+                result = new RefreshResult(outcome, session, outcome == RefreshOutcome.Rotated ? newToken : null);
+            }, cancellationToken);
+
+            return result;
         }
 
         public async Task<UserSession?> RevokeByRefreshTokenAsync(string refreshToken, string reason, CancellationToken cancellationToken = default)

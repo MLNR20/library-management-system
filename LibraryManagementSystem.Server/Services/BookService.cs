@@ -46,9 +46,19 @@ namespace LibraryManagementSystem.Server.Services
                 return null;
             }
 
+            // Saved by someone else since the caller read it: applying the caller's copy would silently undo that. The
+            // same exception as a save that loses the race, so both answer 409.
+            if (request.Version is { } seen && seen != book.RowVersion)
+            {
+                throw new DbUpdateConcurrencyException($"Book {id} changed since version {seen} was read.");
+            }
+
             BookMapper.Apply(request, book);
-            book.ChangeCondition(request.Status);
+            var madeAvailable = request.Status == BookStatus.Available && book.Status != BookStatus.Available;
+            book.ChangeCondition(request.Status, madeAvailable && await IsOutOrHeldAsync(id, cancellationToken));
             await ResolveRelationsAsync(book, request, cancellationToken);
+            // Writes the book's own row even when only its authors, languages or rows changed, so its version moves on.
+            unitOfWork.Books.Update(book);
             await unitOfWork.SaveChangesAsync(cancellationToken);
 
             return BookMapper.ToDto(book);
@@ -68,6 +78,17 @@ namespace LibraryManagementSystem.Server.Services
 
             return true;
         }
+
+        // Whether a loan or reservation of the book is still open. Marking a book lost or damaged does not close either.
+        // Neither can be opened unless the book is Available, so none can appear between this check and the save.
+        private async Task<bool> IsOutOrHeldAsync(Guid bookId, CancellationToken cancellationToken) =>
+            await unitOfWork.Repository<Borrowing>()
+                .AnyAsync(b => b.BookId == bookId && b.ReturnedAtUtc == null, cancellationToken)
+            || await unitOfWork.Repository<BookReservation>().AnyAsync(
+                r => r.BookId == bookId
+                    && (r.Status == BookReservationStatus.Reserved || r.Status == BookReservationStatus.Borrowed
+                        || r.Status == BookReservationStatus.ReturnRequested),
+                cancellationToken);
 
         private static IQueryable<Book> WithRelations(IQueryable<Book> books) =>
             books.Include(b => b.Genre)

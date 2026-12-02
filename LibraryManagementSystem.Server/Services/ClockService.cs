@@ -61,22 +61,31 @@ namespace LibraryManagementSystem.Server.Services
 
         public async Task<ClockStateDto> ClockInAsync(string userId, CancellationToken cancellationToken = default)
         {
-            if (await FindOpenEntryAsync(userId, cancellationToken) is not null)
-            {
-                throw new InvalidOperationException("You are already clocked in.");
-            }
+            TimeCard card = null!;
+            ClockEntry entry = null!;
 
-            var today = Today();
-            var card = await FindCardAsync(userId, today, cancellationToken);
-            if (card is null)
+            // Looking for an open shift and opening one must act as one step, or two clock-ins at the same moment (a double
+            // click, a second tab) would both find none.
+            await unitOfWork.ExecuteSerializableAsync(async token =>
             {
-                card = new TimeCard { UserId = userId, Date = today };
-                await unitOfWork.Repository<TimeCard>().AddAsync(card, cancellationToken);
-            }
+                if (await FindOpenEntryAsync(userId, token) is not null)
+                {
+                    throw new InvalidOperationException("You are already clocked in.");
+                }
 
-            var entry = new ClockEntry { TimeCard = card, ClockInUtc = DateTime.UtcNow, Status = ClockStatus.Working };
-            card.Entries.Add(entry);
-            await unitOfWork.SaveChangesAsync(cancellationToken);
+                var today = Today();
+                var existing = await FindCardAsync(userId, today, token);
+                card = existing ?? new TimeCard { UserId = userId, Date = today };
+                if (existing is null)
+                {
+                    await unitOfWork.Repository<TimeCard>().AddAsync(card, token);
+                }
+
+                entry = new ClockEntry { TimeCard = card, ClockInUtc = DateTime.UtcNow, Status = ClockStatus.Working };
+                card.Entries.Add(entry);
+                await unitOfWork.SaveChangesAsync(token);
+            }, cancellationToken);
+
             await audit.WriteAsync(AuditActions.ClockIn, target: $"TimeCard: {card.Date:yyyy-MM-dd}", cancellationToken: cancellationToken);
 
             return ToState(card, entry);

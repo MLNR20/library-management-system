@@ -31,6 +31,7 @@ function toBookRequest(book: Book, rowIds: string[]): BookRequest {
         authorIds: book.authors.map(a => a.id),
         languageIds: book.languages.map(l => l.id),
         rowIds,
+        version: book.version,
     };
 }
 

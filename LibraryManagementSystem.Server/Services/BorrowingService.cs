@@ -96,16 +96,29 @@ namespace LibraryManagementSystem.Server.Services
 
         public async Task<BorrowingDto?> ApproveReturnAsync(Guid id, string approverName, CancellationToken cancellationToken = default)
         {
-            var borrowing = await FindForUpdateAsync(id, cancellationToken);
+            Borrowing? borrowing = null;
+            var now = DateTime.UtcNow;
+
+            // The penalty monitor writes the same loan. Both sides run as one serializable step, so whichever saves second
+            // is run again on what the first wrote, and the penalty frozen here stays.
+            await unitOfWork.ExecuteSerializableAsync(async token =>
+            {
+                borrowing = await FindForUpdateAsync(id, token);
+                if (borrowing is null)
+                {
+                    return;
+                }
+
+                borrowing.Return(borrowing.ReturnRequestedAtUtc ?? now, settings.PenaltyPerDay);
+                (await ReservationOfAsync(id, token))?.MarkReturned(approverName, now);
+                await unitOfWork.SaveChangesAsync(token);
+            }, cancellationToken);
+
             if (borrowing is null)
             {
                 return null;
             }
 
-            var now = DateTime.UtcNow;
-            borrowing.Return(borrowing.ReturnRequestedAtUtc ?? now, settings.PenaltyPerDay);
-            (await ReservationOfAsync(id, cancellationToken))?.MarkReturned(approverName, now);
-            await unitOfWork.SaveChangesAsync(cancellationToken);
             await audit.WriteAsync(
                 AuditActions.BookReturned,
                 target: $"{borrowing.Book.Title}: {borrowing.User.UserName}",
@@ -118,25 +131,31 @@ namespace LibraryManagementSystem.Server.Services
         public async Task<IReadOnlyList<BorrowingDto>> RefreshPenaltiesAsync(CancellationToken cancellationToken = default)
         {
             var now = DateTime.UtcNow;
-            var overdue = await WithRelations(unitOfWork.Repository<Borrowing>().Query(asNoTracking: false))
-                .Where(BorrowingRules.OpenOverdue(now))
-                .ToListAsync(cancellationToken);
-
             var changed = new List<Borrowing>();
-            foreach (var borrowing in overdue)
-            {
-                var penalty = borrowing.CalculatePenalty(now, settings.PenaltyPerDay);
-                if (penalty != borrowing.PenaltyAmount)
-                {
-                    borrowing.PenaltyAmount = penalty;
-                    changed.Add(borrowing);
-                }
-            }
 
-            if (changed.Count > 0)
+            // Serializable, like ApproveReturnAsync: a loan returned since it was read must not get a newer penalty.
+            await unitOfWork.ExecuteSerializableAsync(async token =>
             {
-                await unitOfWork.SaveChangesAsync(cancellationToken);
-            }
+                changed.Clear();
+                var overdue = await WithRelations(unitOfWork.Repository<Borrowing>().Query(asNoTracking: false))
+                    .Where(BorrowingRules.OpenOverdue(now))
+                    .ToListAsync(token);
+
+                foreach (var borrowing in overdue)
+                {
+                    var penalty = borrowing.CalculatePenalty(now, settings.PenaltyPerDay);
+                    if (penalty != borrowing.PenaltyAmount)
+                    {
+                        borrowing.PenaltyAmount = penalty;
+                        changed.Add(borrowing);
+                    }
+                }
+
+                if (changed.Count > 0)
+                {
+                    await unitOfWork.SaveChangesAsync(token);
+                }
+            }, cancellationToken);
 
             return changed.Select(b => BorrowingMapper.ToDto(b, now, settings.PenaltyPerDay)).ToList();
         }

@@ -70,8 +70,9 @@ namespace LibraryManagementSystem.Server.Models
 
         // A librarian sets the book's condition by hand (the edit form, or cataloguing a new book). Only Available, Lost
         // and Damaged can be chosen; the other states belong to the lending flow, and a book that is out or held cannot be
-        // made Available until it is returned or the hold is cancelled.
-        public void ChangeCondition(BookStatus target)
+        // made Available until it is returned or the hold is cancelled. A lost or damaged book can still be out or held, so
+        // the caller says whether it has an open loan or reservation.
+        public void ChangeCondition(BookStatus target, bool hasOpenLoanOrReservation = false)
         {
             if (target == Status)
             {
@@ -88,6 +89,12 @@ namespace LibraryManagementSystem.Server.Models
             {
                 throw new BookStateException(
                     $"'{Title}' is {Describe(Status)}; return it or cancel the reservation instead of marking it available.");
+            }
+
+            if (target == BookStatus.Available && hasOpenLoanOrReservation)
+            {
+                throw new BookStateException(
+                    $"'{Title}' still has an open loan or reservation; return it or cancel the reservation before marking it available.");
             }
 
             TransitionTo(target);

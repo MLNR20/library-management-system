@@ -51,9 +51,10 @@ namespace LibraryManagementSystem.Server.Models
             };
         }
 
-        // A librarian approves it. approvedOnSameTable are the table's already approved reservations: the new one may not
-        // clash with any, because an approval is a promise that the table is free. approvedRoomHolds are the approved
-        // reservations of the whole reading room the table is in: while one is on, the table is part of it.
+        // A librarian approves it, while the table is still in service. approvedOnSameTable are the table's already approved
+        // reservations: the new one may not clash with any, because an approval is a promise that the table is free.
+        // approvedRoomHolds are the approved reservations of the whole reading room the table is in: while one is on, the
+        // table is part of it.
         public void Approve(
             string deciderName,
             DateTime nowUtc,
@@ -61,7 +62,9 @@ namespace LibraryManagementSystem.Server.Models
             IEnumerable<RoomReservation>? approvedRoomHolds = null)
         {
             var clash =
-                approvedOnSameTable.Any(other => other.Id != Id && other.Status == ReservationStatus.Approved && ClashesWith(other))
+                !Table.IsActive
+                    ? $"'{Table.Name}' is out of service, so it cannot be approved."
+                : approvedOnSameTable.Any(other => other.Id != Id && other.Status == ReservationStatus.Approved && ClashesWith(other))
                     ? $"'{Table.Name}' is already reserved for part of that time."
                 : approvedRoomHolds?.Any(room => room.Status == ReservationStatus.Approved && OverlapsInTime(room)) == true
                     ? $"'{Table.Name}' is in a reading room that is reserved for part of that time."

@@ -32,9 +32,23 @@ namespace LibraryManagementSystem.Server.Models
             }
         }
 
+        // A reserved room includes its tables, so moving a table into one must not double book it. approvedOnTable are the
+        // table's upcoming approved reservations and approvedOnRoom those of the room it is moving to.
+        public void EnsureNoClashWithRoom(
+            Section room, IEnumerable<TableReservation> approvedOnTable, IEnumerable<RoomReservation> approvedOnRoom)
+        {
+            if (approvedOnTable.Any(own => approvedOnRoom.Any(own.OverlapsInTime)))
+            {
+                throw new StudyTableException(
+                    $"'{Name}' cannot move to '{room.Name}': the room is reserved at a time the table is already booked. " +
+                    "Cancel one of the reservations first.");
+            }
+        }
+
         public ICollection<TableReservation> Reservations { get; set; } = [];
     }
 
-    // A table was put somewhere it does not belong (a section that is not a reading room).
+    // A table was put somewhere it does not belong: a section that is not a reading room, or a room reserved at a time the
+    // table is booked.
     public class StudyTableException(string message) : InvalidOperationException(message);
 }

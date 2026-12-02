@@ -70,8 +70,7 @@ namespace LibraryManagementSystem.Server.Services
 
         public async Task<UserRolesDto?> SetRolesAsync(string userId, SetUserRolesRequest request, CancellationToken cancellationToken = default)
         {
-            var user = await userManager.FindByIdAsync(userId);
-            if (user is null)
+            if (await userManager.FindByIdAsync(userId) is null)
             {
                 return null;
             }
@@ -82,18 +81,26 @@ namespace LibraryManagementSystem.Server.Services
                 wanted.Add((await FindRoleAsync(roleName)).Name!);
             }
 
-            var current = await userManager.GetRolesAsync(user);
-            var toRemove = current.Except(wanted, StringComparer.OrdinalIgnoreCase).ToList();
-            var toAdd = wanted.Except(current, StringComparer.OrdinalIgnoreCase).ToList();
-
-            if (toRemove.Contains(AppRoles.Administrator, StringComparer.OrdinalIgnoreCase))
+            // Removing and adding are separate Identity calls, so run them together or not at all. Serializable, so that
+            // the administrator check still holds when the change is saved.
+            await unitOfWork.ExecuteSerializableAsync(async _ =>
             {
-                await EnsureAnotherAdministratorExistsAsync();
-            }
+                // Loaded here so that a rerun starts from what is in the database now.
+                var user = await userManager.FindByIdAsync(userId);
+                if (user is null)
+                {
+                    return;
+                }
 
-            // Removing and adding are separate Identity calls, so run them together or not at all.
-            await unitOfWork.ExecuteInTransactionAsync(async _ =>
-            {
+                var current = await userManager.GetRolesAsync(user);
+                var toRemove = current.Except(wanted, StringComparer.OrdinalIgnoreCase).ToList();
+                var toAdd = wanted.Except(current, StringComparer.OrdinalIgnoreCase).ToList();
+
+                if (toRemove.Contains(AppRoles.Administrator, StringComparer.OrdinalIgnoreCase))
+                {
+                    await EnsureAnotherAdministratorExistsAsync();
+                }
+
                 if (toRemove.Count > 0)
                 {
                     IdentityException.ThrowIfFailed(await userManager.RemoveFromRolesAsync(user, toRemove));
@@ -105,28 +112,29 @@ namespace LibraryManagementSystem.Server.Services
                 }
             }, cancellationToken);
 
-            return await BuildAsync(user);
+            return await GetUserRolesAsync(userId, cancellationToken);
         }
 
         public async Task<UserRolesDto?> RemoveAsync(string userId, string roleName, CancellationToken cancellationToken = default)
         {
-            var user = await userManager.FindByIdAsync(userId);
-            if (user is null)
+            // Serializable: two administrators removing each other at the same moment would otherwise both see a second one.
+            await unitOfWork.ExecuteSerializableAsync(async _ =>
             {
-                return null;
-            }
+                var user = await userManager.FindByIdAsync(userId);
+                if (user is null || !await userManager.IsInRoleAsync(user, roleName))
+                {
+                    return;
+                }
 
-            if (await userManager.IsInRoleAsync(user, roleName))
-            {
                 if (string.Equals(roleName, AppRoles.Administrator, StringComparison.OrdinalIgnoreCase))
                 {
                     await EnsureAnotherAdministratorExistsAsync();
                 }
 
                 IdentityException.ThrowIfFailed(await userManager.RemoveFromRoleAsync(user, roleName));
-            }
+            }, cancellationToken);
 
-            return await BuildAsync(user);
+            return await GetUserRolesAsync(userId, cancellationToken);
         }
 
         public async Task<UserRolesDto?> SetActiveAsync(string userId, bool isActive, CancellationToken cancellationToken = default)
