@@ -1,6 +1,9 @@
 using System.Security.Claims;
 using LibraryManagementSystem.Server.Dtos.Auth;
-using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Services.Audit;
+using LibraryManagementSystem.Server.Services.Audit.Interfaces;
+using LibraryManagementSystem.Server.Services.Auth;
+using LibraryManagementSystem.Server.Services.Auth.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 

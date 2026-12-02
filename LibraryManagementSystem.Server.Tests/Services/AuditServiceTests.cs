@@ -1,6 +1,6 @@
 using LibraryManagementSystem.Server.Dtos.AuditLogs;
 using LibraryManagementSystem.Server.Models;
-using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Services.Audit;
 using LibraryManagementSystem.Server.Tests.Fakes;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;

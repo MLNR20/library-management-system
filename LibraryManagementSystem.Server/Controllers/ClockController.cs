@@ -1,6 +1,6 @@
 using System.Security.Claims;
 using LibraryManagementSystem.Server.Dtos.TimeCards;
-using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Services.Clock.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;

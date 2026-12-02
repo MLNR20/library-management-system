@@ -1,6 +1,6 @@
 using LibraryManagementSystem.Server.Dtos.News;
 using LibraryManagementSystem.Server.Models;
-using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Services.News;
 using Riok.Mapperly.Abstractions;
 
 namespace LibraryManagementSystem.Server.Mapping

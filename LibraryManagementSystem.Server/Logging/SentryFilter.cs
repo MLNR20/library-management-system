@@ -1,5 +1,5 @@
 using LibraryManagementSystem.Server.Models;
-using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Services.Auth;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Sentry;

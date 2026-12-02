@@ -1,6 +1,6 @@
 using LibraryManagementSystem.Server.Data;
 using LibraryManagementSystem.Server.Dtos.Auth;
-using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Services.Auth;
 using LibraryManagementSystem.Server.Validators;
 
 namespace LibraryManagementSystem.Server.Tests.Services

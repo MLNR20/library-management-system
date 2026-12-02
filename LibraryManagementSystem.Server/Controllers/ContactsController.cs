@@ -1,5 +1,5 @@
 using LibraryManagementSystem.Server.Dtos.Contacts;
-using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Services.Contacts.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;

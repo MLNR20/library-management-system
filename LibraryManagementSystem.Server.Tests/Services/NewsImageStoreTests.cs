@@ -1,4 +1,4 @@
-using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Services.News;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.FileProviders;
 

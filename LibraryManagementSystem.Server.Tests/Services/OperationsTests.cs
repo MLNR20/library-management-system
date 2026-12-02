@@ -1,6 +1,6 @@
 using LibraryManagementSystem.Server.Logging;
 using LibraryManagementSystem.Server.Models;
-using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Services.Auth;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;

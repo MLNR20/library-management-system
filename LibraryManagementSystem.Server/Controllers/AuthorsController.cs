@@ -1,5 +1,5 @@
 using LibraryManagementSystem.Server.Dtos.Authors;
-using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Services.Authors.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;

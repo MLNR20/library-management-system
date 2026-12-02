@@ -1,6 +1,6 @@
 using LibraryManagementSystem.Server.Dtos.Books;
 using LibraryManagementSystem.Server.Models;
-using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Services.Books;
 using LibraryManagementSystem.Server.Tests.Fakes;
 
 namespace LibraryManagementSystem.Server.Tests.Services

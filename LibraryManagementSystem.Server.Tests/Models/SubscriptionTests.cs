@@ -1,6 +1,6 @@
 using LibraryManagementSystem.Server.Data;
 using LibraryManagementSystem.Server.Models;
-using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Services.Subscriptions;
 
 namespace LibraryManagementSystem.Server.Tests.Models
 {

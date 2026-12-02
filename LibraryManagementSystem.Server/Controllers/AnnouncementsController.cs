@@ -1,5 +1,5 @@
 using LibraryManagementSystem.Server.Dtos.Announcements;
-using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Services.Announcements.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;

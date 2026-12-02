@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using LibraryManagementSystem.Server.Dtos.AuditLogs;
-using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Services.Audit.Interfaces;
 
 namespace LibraryManagementSystem.Server.Tests.Fakes
 {

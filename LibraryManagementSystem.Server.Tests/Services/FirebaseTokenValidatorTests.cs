@@ -1,5 +1,5 @@
 using System.Security.Cryptography;
-using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Services.Auth;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;

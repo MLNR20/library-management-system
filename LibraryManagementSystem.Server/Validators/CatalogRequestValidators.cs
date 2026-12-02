@@ -3,15 +3,16 @@ using LibraryManagementSystem.Server.Dtos.Announcements;
 using LibraryManagementSystem.Server.Dtos.Authors;
 using LibraryManagementSystem.Server.Dtos.Books;
 using LibraryManagementSystem.Server.Dtos.Floors;
+using LibraryManagementSystem.Server.Dtos.Genres;
+using LibraryManagementSystem.Server.Dtos.Languages;
 using LibraryManagementSystem.Server.Dtos.News;
 using LibraryManagementSystem.Server.Dtos.Reservations;
 using LibraryManagementSystem.Server.Dtos.Rows;
 using LibraryManagementSystem.Server.Dtos.Sections;
 using LibraryManagementSystem.Server.Dtos.Shelves;
-using LibraryManagementSystem.Server.Dtos.Genres;
-using LibraryManagementSystem.Server.Dtos.Languages;
 using LibraryManagementSystem.Server.Models;
-using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Services.News;
+using LibraryManagementSystem.Server.Services.Shared;
 
 namespace LibraryManagementSystem.Server.Validators
 {

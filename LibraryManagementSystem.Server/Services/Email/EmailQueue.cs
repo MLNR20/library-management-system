@@ -1,13 +1,8 @@
 using System.Threading.Channels;
+using LibraryManagementSystem.Server.Services.Email.Interfaces;
 
 namespace LibraryManagementSystem.Server.Services.Email
 {
-    public interface IEmailQueue
-    {
-        // Returns at once; the message is sent in the background.
-        void Enqueue(EmailMessage message);
-    }
-
     // Sending happens outside the request. A mail server takes seconds to answer, so sending inline would be slow and, on
     // "forgot password", would reveal by its timing which addresses have an account. Queued mail is lost if the app stops;
     // the person can simply ask again.
