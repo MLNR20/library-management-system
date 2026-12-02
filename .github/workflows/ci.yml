@@ -1,0 +1,131 @@
+name: CI
+
+# Builds and tests the API against a real PostgreSQL, and lints and builds the React client, on every push to the
+# postgresql branch and on every pull request. The sqlserver branch has no workflow: it needs a SQL Server to test against.
+on:
+  push:
+    branches: [postgresql, main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  server:
+    name: Server build and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    env:
+      # Without this the 50-odd database tests skip. Each one makes its own throwaway database and drops it afterwards.
+      LMS_TEST_POSTGRES: Host=localhost;Port=5432;Username=postgres;Password=postgres
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      # ExcludeSpaClient keeps the React build out of the server job (the client has its own job), as the Dockerfile does.
+      - name: Restore
+        run: dotnet restore LibraryManagementSystem.Server.Tests -p:ExcludeSpaClient=true
+
+      - name: Build
+        run: dotnet build LibraryManagementSystem.Server.Tests -c Release --no-restore -p:ExcludeSpaClient=true
+
+      - name: Test
+        run: >-
+          dotnet test LibraryManagementSystem.Server.Tests -c Release --no-build -p:ExcludeSpaClient=true
+          --logger "trx;LogFileName=results.trx" --results-directory TestResults
+
+      # A run that quietly skipped the database tests would look green and prove little.
+      - name: Fail if any test was skipped
+        run: |
+          if grep -q 'outcome="NotExecuted"' TestResults/results.trx; then
+            echo "::error::Some tests were skipped. Check that LMS_TEST_POSTGRES reaches the test run."
+            exit 1
+          fi
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-test-results
+          path: TestResults/results.trx
+          if-no-files-found: ignore
+
+      # Catches a model change that has no migration yet. The connection string is only read when a database is opened,
+      # which this command does not do.
+      - name: Check that no migration is missing
+        env:
+          ConnectionStrings__DefaultConnection: Host=localhost;Database=unused;Username=postgres;Password=postgres
+        run: |
+          dotnet tool install --global dotnet-ef --version "10.*"
+          dotnet ef migrations has-pending-model-changes --project LibraryManagementSystem.Server --no-build --configuration Release -- -p:ExcludeSpaClient=true
+
+      # Report only: it lists known vulnerabilities in the log without failing the run.
+      - name: Vulnerable packages (report only)
+        continue-on-error: true
+        run: dotnet list LibraryManagementSystem.Server package --vulnerable --include-transitive
+
+  client:
+    name: Client lint and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: librarymanagementsystem.client
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: librarymanagementsystem.client/package-lock.json
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      # Type-checks, then builds.
+      - name: Build
+        run: npm run build
+
+      # Report only: it lists known vulnerabilities in the log without failing the run.
+      - name: Vulnerable packages (report only)
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high

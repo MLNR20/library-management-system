@@ -1,5 +1,7 @@
 # Alexandria: Library Management System
 
+[![CI](https://github.com/MLNR20/library-management-system/actions/workflows/ci.yml/badge.svg?branch=postgresql)](https://github.com/MLNR20/library-management-system/actions/workflows/ci.yml)
+
 A web app for running a library: readers search the catalogue, find books on an interactive 3D map, reserve and borrow
 them, and book study tables and rooms. Staff manage the collection, the building and the people.
 
@@ -102,6 +104,14 @@ The database tests are skipped unless `LMS_TEST_POSTGRES` holds a PostgreSQL con
 create databases. Each test makes a temporary database and drops it afterwards.
 
 For the client, `npm run build` type-checks and builds, and `npm run lint` lints.
+
+### Continuous integration
+
+[GitHub Actions](.github/workflows/ci.yml) runs on every push to `postgresql` and on every pull request. The server job
+starts a PostgreSQL 17 service, builds, runs every test (including the database ones, and fails if any are skipped),
+and checks that no model change is missing a migration. The client job runs `npm ci`, `npm run lint` and
+`npm run build`. Both also list known vulnerable packages without failing the run. Dependabot opens weekly pull
+requests for newer packages. The `sqlserver` branch has no workflow, because its tests need a SQL Server.
 
 ## Deployment
 
