@@ -31,6 +31,8 @@ namespace LibraryManagementSystem.Server.Controllers
         public async Task<IActionResult> Register(RegisterRequest request)
         {
             var user = AuthMapper.ToUser(request);
+            // Every new account starts with a one-month subscription, saved in the same step as the account.
+            user.StartSubscription(DateTime.UtcNow);
             var result = await userManager.CreateAsync(user, request.Password);
             if (!result.Succeeded)
             {

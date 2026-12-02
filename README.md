@@ -13,6 +13,8 @@ them, and book study tables and rooms. Staff manage the collection, the building
 - Find books, tables and rooms on a 3D map of the library
 - Request study tables and rooms
 - Announcements, news and due-date reminders
+- A subscription, started at sign-up for one month, with a warning before it runs out (30 days by default). Without an
+  active subscription a reader cannot reserve a book, a table or a room
 - Sign in with a password or with Google, reset a forgotten password, and sign out other devices
 
 **Staff** (librarians and administrators)
@@ -27,6 +29,9 @@ them, and book study tables and rooms. Staff manage the collection, the building
 - Manage users and roles, and read the audit log
 
 Overdue penalties update live. Only accounts with the **Student** or **Visitor** role can borrow books.
+
+The API answers `/health/live` and `/health/ready` (the second checks the database), logs JSON lines outside development,
+and can report unexpected errors to Sentry. See [DEPLOY.md](DEPLOY.md).
 
 ## Built with
 

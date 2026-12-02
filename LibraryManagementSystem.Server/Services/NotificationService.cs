@@ -22,7 +22,7 @@ namespace LibraryManagementSystem.Server.Services
             var day = DateOnly.FromDateTime(nowUtc);
             var loanIds = loans.Select(b => b.Id).ToList();
             var alreadySent = (await unitOfWork.Repository<Notification>().Query()
-                    .Where(n => n.Day == day && loanIds.Contains(n.BorrowingId))
+                    .Where(n => n.Day == day && n.BorrowingId != null && loanIds.Contains(n.BorrowingId.Value))
                     .Select(n => new { n.BorrowingId, n.Kind })
                     .ToListAsync(cancellationToken))
                 .Select(n => (n.BorrowingId, n.Kind))
@@ -43,6 +43,39 @@ namespace LibraryManagementSystem.Server.Services
             return reminders.Count;
         }
 
+        public async Task<int> CreateSubscriptionWarningsAsync(DateTime nowUtc, CancellationToken cancellationToken = default)
+        {
+            // Only active subscriptions that have not run out and end within the window, in the database; the exact
+            // day count is worked out by Notification.ForSubscription. The user is loaded to skip deactivated accounts.
+            var horizon = nowUtc.AddDays(settings.SubscriptionWarnDays + 1);
+            var subscriptions = await unitOfWork.Repository<Subscription>().Query()
+                .Include(s => s.User)
+                .Where(s => s.Status == SubscriptionStatus.Active && s.ExpiresAtUtc > nowUtc && s.ExpiresAtUtc < horizon && s.User.IsActive)
+                .ToListAsync(cancellationToken);
+
+            var ids = subscriptions.Select(s => s.Id).ToList();
+            var alreadyWarned = (await unitOfWork.Repository<Notification>().Query()
+                    .Where(n => n.Kind == NotificationKind.SubscriptionExpiring && n.SubscriptionId != null && ids.Contains(n.SubscriptionId.Value))
+                    .Select(n => new { n.SubscriptionId, n.Day })
+                    .ToListAsync(cancellationToken))
+                .Select(n => (n.SubscriptionId, n.Day))
+                .ToHashSet();
+
+            var warnings = subscriptions
+                .Select(subscription => Notification.ForSubscription(subscription, nowUtc, settings.SubscriptionWarnDays))
+                .OfType<Notification>()
+                .Where(n => !alreadyWarned.Contains((n.SubscriptionId, n.Day)))
+                .ToList();
+
+            if (warnings.Count > 0)
+            {
+                await unitOfWork.Repository<Notification>().AddRangeAsync(warnings, cancellationToken);
+                await unitOfWork.SaveChangesAsync(cancellationToken);
+            }
+
+            return warnings.Count;
+        }
+
         public async Task<IReadOnlyList<NotificationDto>> GetAsync(string userId, CancellationToken cancellationToken = default)
         {
             var notifications = await unitOfWork.Repository<Notification>().Query()
@@ -52,7 +85,7 @@ namespace LibraryManagementSystem.Server.Services
                 .ToListAsync(cancellationToken);
 
             return notifications
-                .Select(n => new NotificationDto(n.Id, n.BorrowingId, n.Kind, n.Message, n.CreatedAtUtc, n.ReadAtUtc is not null))
+                .Select(n => new NotificationDto(n.Id, n.BorrowingId, n.SubscriptionId, n.Kind, n.Message, n.CreatedAtUtc, n.ReadAtUtc is not null))
                 .ToList();
         }
 

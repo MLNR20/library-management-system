@@ -47,7 +47,15 @@ namespace LibraryManagementSystem.Server.Services
                 ?? throw new KeyNotFoundException($"Book {request.BookId} was not found.");
 
             var roles = await userManager.GetRolesAsync(user);
-            var reservation = BookReservation.Reserve(book, user, roles, DateTime.UtcNow);
+            var now = DateTime.UtcNow;
+
+            // Before Reserve, which already moves the tracked book to Reserved in memory.
+            if (SubscriptionValidator.Problem(await unitOfWork.FindAsync(requesterId, cancellationToken), now, "reserve a book") is { } problem)
+            {
+                throw new BookReservationException(problem);
+            }
+
+            var reservation = BookReservation.Reserve(book, user, roles, now);
 
             await unitOfWork.Repository<BookReservation>().AddAsync(reservation, cancellationToken);
             await unitOfWork.SaveChangesAsync(cancellationToken);

@@ -255,6 +255,7 @@ namespace LibraryManagementSystem.Server.Tests.Data
             async Task<string> StudentAsync(string name)
             {
                 var user = new ApplicationUser { UserName = name, Email = $"{name}@example.test", IsActive = true };
+                user.StartSubscription(DateTime.UtcNow);
                 Assert.True((await users.CreateAsync(user)).Succeeded);
                 Assert.True((await users.AddToRoleAsync(user, AppRoles.Student)).Succeeded);
 

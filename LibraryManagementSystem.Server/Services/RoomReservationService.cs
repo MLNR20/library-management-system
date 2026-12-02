@@ -234,6 +234,12 @@ namespace LibraryManagementSystem.Server.Services
             var now = DateTime.UtcNow;
             var reservation = RoomReservation.Request(section, user, roles, startUtc, endUtc, request.Note, now);
 
+            // Only an active subscription can file a request. The same refusal as an account that may not reserve.
+            if (SubscriptionValidator.Problem(await unitOfWork.FindAsync(requesterId, cancellationToken), now, "reserve a reading room") is { } problem)
+            {
+                throw new ReservationException(problem, ReservationError.NotAllowed);
+            }
+
             var sectionId = section.Id;
             var ownUpcoming = await unitOfWork.Repository<RoomReservation>().Query()
                 .Where(r => r.UserId == requesterId && r.EndUtc > now

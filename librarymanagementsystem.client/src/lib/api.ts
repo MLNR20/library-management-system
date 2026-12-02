@@ -102,6 +102,17 @@ api.interceptors.response.use(
 
 /** Turns an axios/ProblemDetails/validation error into a message that is safe to show. */
 export function getErrorMessage(error: unknown): string {
+    return describeError(error) + referenceOf(error);
+}
+
+/** " (reference <id>)" for a server error, so a user can quote the id the server logged; empty otherwise. */
+function referenceOf(error: unknown): string {
+    if (!axios.isAxiosError(error) || !error.response || error.response.status < 500) return '';
+    const id = error.response.headers?.['x-request-id'];
+    return typeof id === 'string' && id ? ` (reference ${id})` : '';
+}
+
+function describeError(error: unknown): string {
     if (axios.isAxiosError(error)) {
         const data = error.response?.data as
             | string

@@ -31,6 +31,7 @@ namespace LibraryManagementSystem.Server.Data
         public DbSet<Contact> Contacts => Set<Contact>();
         public DbSet<Notification> Notifications => Set<Notification>();
         public DbSet<UserSession> UserSessions => Set<UserSession>();
+        public DbSet<Subscription> Subscriptions => Set<Subscription>();
         public DbSet<StudyTable> StudyTables => Set<StudyTable>();
         public DbSet<TableReservation> TableReservations => Set<TableReservation>();
         public DbSet<RoomReservation> RoomReservations => Set<RoomReservation>();
@@ -156,15 +157,19 @@ namespace LibraryManagementSystem.Server.Data
                 reservation.HasOne(r => r.Borrowing).WithMany().HasForeignKey(r => r.BorrowingId).OnDelete(DeleteBehavior.Restrict);
             });
 
-            // One reminder per loan, kind and day, so the reminder job can safely run more than once a day. Notifications
-            // go with their user; a loan that has notifications cannot be deleted.
+            // One reminder per loan, kind and day (and one warning per subscription and expiry day), so the reminder job can
+            // safely run more than once a day. A row has a loan or a subscription, never both, so the unique indexes
+            // ignore the null side. Notifications go with their user and with their subscription; a loan that has
+            // notifications cannot be deleted.
             builder.Entity<Notification>(notification =>
             {
-                notification.Property(n => n.Kind).HasConversion<string>().HasMaxLength(20);
+                notification.Property(n => n.Kind).HasConversion<string>().HasMaxLength(30);
                 notification.HasIndex(n => new { n.BorrowingId, n.Kind, n.Day }).IsUnique();
+                notification.HasIndex(n => new { n.SubscriptionId, n.Kind, n.Day }).IsUnique();
                 notification.HasIndex(n => new { n.UserId, n.CreatedAtUtc });
                 notification.HasOne(n => n.User).WithMany().HasForeignKey(n => n.UserId).OnDelete(DeleteBehavior.Cascade);
                 notification.HasOne(n => n.Borrowing).WithMany().HasForeignKey(n => n.BorrowingId).OnDelete(DeleteBehavior.Restrict);
+                notification.HasOne(n => n.Subscription).WithMany().HasForeignKey(n => n.SubscriptionId).OnDelete(DeleteBehavior.Cascade);
             });
 
             // One row per sign-in; removing a user removes their sessions. Looked up by id, listed per user.
@@ -172,6 +177,14 @@ namespace LibraryManagementSystem.Server.Data
             {
                 session.HasIndex(s => new { s.UserId, s.LastSeenAtUtc });
                 session.HasOne(s => s.User).WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // One subscription per user account, one account per subscription: the relationship is one-to-one, which makes
+            // UserId a unique foreign key. Removing a user removes their subscription.
+            builder.Entity<Subscription>(subscription =>
+            {
+                subscription.Property(s => s.Status).HasConversion<string>().HasMaxLength(20);
+                subscription.HasOne(s => s.User).WithOne(u => u.Subscription).HasForeignKey<Subscription>(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
             });
 
             // StudyTable 1-* TableReservation. Reservations are history: a table or user that has them cannot be deleted.

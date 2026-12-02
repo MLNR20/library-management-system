@@ -609,7 +609,7 @@ namespace LibraryManagementSystem.Server.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("BorrowingId")
+                    b.Property<Guid?>("BorrowingId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("CreatedAtUtc")
@@ -620,8 +620,8 @@ namespace LibraryManagementSystem.Server.Migrations
 
                     b.Property<string>("Kind")
                         .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
 
                     b.Property<string>("Message")
                         .IsRequired()
@@ -630,6 +630,9 @@ namespace LibraryManagementSystem.Server.Migrations
 
                     b.Property<DateTime?>("ReadAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("SubscriptionId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("UserId")
                         .IsRequired()
@@ -641,6 +644,9 @@ namespace LibraryManagementSystem.Server.Migrations
                     b.HasIndex("UserId", "CreatedAtUtc");
 
                     b.HasIndex("BorrowingId", "Kind", "Day")
+                        .IsUnique();
+
+                    b.HasIndex("SubscriptionId", "Kind", "Day")
                         .IsUnique();
 
                     b.ToTable("Notifications");
@@ -830,6 +836,33 @@ namespace LibraryManagementSystem.Server.Migrations
                     b.HasIndex("SectionId");
 
                     b.ToTable("StudyTables");
+                });
+
+            modelBuilder.Entity("LibraryManagementSystem.Server.Models.Subscription", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("Subscriptions");
                 });
 
             modelBuilder.Entity("LibraryManagementSystem.Server.Models.TableReservation", b =>
@@ -1238,8 +1271,12 @@ namespace LibraryManagementSystem.Server.Migrations
                     b.HasOne("LibraryManagementSystem.Server.Models.Borrowing", "Borrowing")
                         .WithMany()
                         .HasForeignKey("BorrowingId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LibraryManagementSystem.Server.Models.Subscription", "Subscription")
+                        .WithMany()
+                        .HasForeignKey("SubscriptionId")
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.HasOne("LibraryManagementSystem.Server.Data.ApplicationUser", "User")
                         .WithMany()
@@ -1248,6 +1285,8 @@ namespace LibraryManagementSystem.Server.Migrations
                         .IsRequired();
 
                     b.Navigation("Borrowing");
+
+                    b.Navigation("Subscription");
 
                     b.Navigation("User");
                 });
@@ -1320,6 +1359,17 @@ namespace LibraryManagementSystem.Server.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Section");
+                });
+
+            modelBuilder.Entity("LibraryManagementSystem.Server.Models.Subscription", b =>
+                {
+                    b.HasOne("LibraryManagementSystem.Server.Data.ApplicationUser", "User")
+                        .WithOne("Subscription")
+                        .HasForeignKey("LibraryManagementSystem.Server.Models.Subscription", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("LibraryManagementSystem.Server.Models.TableReservation", b =>
@@ -1412,6 +1462,11 @@ namespace LibraryManagementSystem.Server.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("LibraryManagementSystem.Server.Data.ApplicationUser", b =>
+                {
+                    b.Navigation("Subscription");
                 });
 
             modelBuilder.Entity("LibraryManagementSystem.Server.Models.Floor", b =>

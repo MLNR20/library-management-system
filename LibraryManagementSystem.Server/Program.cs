@@ -3,7 +3,9 @@ using System.Threading.RateLimiting;
 using FluentValidation;
 using LibraryManagementSystem.Server.Data;
 using LibraryManagementSystem.Server.Filters;
+using LibraryManagementSystem.Server.Health;
 using LibraryManagementSystem.Server.Hubs;
+using LibraryManagementSystem.Server.Logging;
 using LibraryManagementSystem.Server.Repositories;
 using LibraryManagementSystem.Server.Services;
 using LibraryManagementSystem.Server.Services.Email;
@@ -16,8 +18,9 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Serilog;
 
+// Before the host exists: JSON lines unless this is a development run (see ConsoleLogging).
 Log.Logger = new LoggerConfiguration()
-    .WriteTo.Console()
+    .WriteToConsole(json: !string.Equals(Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"), "Development", StringComparison.OrdinalIgnoreCase))
     .CreateBootstrapLogger();
 
 try
@@ -30,12 +33,25 @@ try
     builder.Host.UseSerilog((context, services, configuration) => configuration
         .ReadFrom.Configuration(context.Configuration)
         .ReadFrom.Services(services)
-        .Enrich.FromLogContext());
+        .Enrich.FromLogContext()
+        .WriteToConsole(json: !context.HostingEnvironment.IsDevelopment()));
+
+    // Unexpected errors go to Sentry when Sentry:Dsn (or SENTRY_DSN) is set; with no address it does nothing. The filter
+    // drops the failures the API answers on purpose and strips query strings (see SentryFilter). No user details are sent.
+    builder.WebHost.UseSentry(options =>
+    {
+        options.SendDefaultPii = false;
+        options.Release ??= Environment.GetEnvironmentVariable("RENDER_GIT_COMMIT");
+        options.SetBeforeSend(SentryFilter.BeforeSend);
+    });
 
     // Add services to the container.
 
     builder.Services.AddControllers(options => options.Filters.Add<ValidationFilter>());
-    builder.Services.AddProblemDetails();
+    // Error bodies carry the request's id, so a user can quote it and it can be found in the logs.
+    builder.Services.AddProblemDetails(options =>
+        options.CustomizeProblemDetails = context => context.ProblemDetails.Extensions["requestId"] = context.HttpContext.TraceIdentifier);
+    builder.Services.AddApiHealthChecks();
     builder.Services.AddExceptionHandler<UniqueConstraintExceptionHandler>();
     builder.Services.AddExceptionHandler<ConflictExceptionHandler>();
     builder.Services.AddExceptionHandler<IdentityExceptionHandler>();
@@ -283,9 +299,11 @@ try
         });
     }
 
+    app.UseMiddleware<RequestIdMiddleware>();
+
     app.UseExceptionHandler();
 
-    app.UseSerilogRequestLogging();
+    app.UseSerilogRequestLogging(options => options.GetLevel = ConsoleLogging.RequestLevel);
 
     app.UseDefaultFiles();
     app.MapStaticAssets();
@@ -304,6 +322,7 @@ try
     app.UseAuthorization();
 
     app.MapControllers();
+    app.MapApiHealthChecks();
     app.MapHub<BorrowingHub>(BorrowingHub.Path);
 
     app.MapFallbackToFile("/index.html");

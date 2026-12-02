@@ -9,10 +9,14 @@ namespace LibraryManagementSystem.Server.Models
         DueSoon,
 
         // An open loan past its due date.
-        Overdue
+        Overdue,
+
+        // An active subscription that runs out within the warning window.
+        SubscriptionExpiring
     }
 
-    // An in-app message to one user about one loan. The reminder job writes at most one per loan, kind and day.
+    // An in-app message to one user, about one loan (DueSoon, Overdue) or about their subscription (SubscriptionExpiring).
+    // The reminder job writes at most one per loan, kind and day, and one warning per subscription and expiry date.
     public class Notification
     {
         public Guid Id { get; set; }
@@ -23,13 +27,21 @@ namespace LibraryManagementSystem.Server.Models
 
         public ApplicationUser User { get; set; } = null!;
 
-        public Guid BorrowingId { get; set; }
+        // The loan a DueSoon or Overdue reminder is about; null for the other kinds.
+        public Guid? BorrowingId { get; set; }
 
-        public Borrowing Borrowing { get; set; } = null!;
+        public Borrowing? Borrowing { get; set; }
+
+        // The subscription a SubscriptionExpiring warning is about; null for the other kinds.
+        public Guid? SubscriptionId { get; set; }
+
+        public Subscription? Subscription { get; set; }
 
         public NotificationKind Kind { get; set; }
 
-        // The UTC day the reminder was written for; with BorrowingId and Kind it makes a reminder idempotent.
+        // What makes a reminder idempotent, together with BorrowingId (or SubscriptionId) and Kind. For a loan reminder it
+        // is the UTC day the reminder was written for. For a subscription warning it is the day the subscription expires,
+        // so the warning is written once, and a renewed subscription (a new expiry day) can be warned about again.
         public DateOnly Day { get; set; }
 
         [Required]
@@ -71,6 +83,37 @@ namespace LibraryManagementSystem.Server.Models
             }
 
             return null;
+        }
+
+        // The warning an active subscription needs as of nowUtc, or null when it needs none: not active, already over, or
+        // more than warnDays calendar days from expiring. The days left are the expiry date minus today's date, so a
+        // subscription that expires later today has 0 left and a warning with "today".
+        public static Notification? ForSubscription(Subscription subscription, DateTime nowUtc, int warnDays)
+        {
+            if (!subscription.IsActive(nowUtc))
+            {
+                return null;
+            }
+
+            var expiryDay = DateOnly.FromDateTime(subscription.ExpiresAtUtc);
+            var daysLeft = expiryDay.DayNumber - DateOnly.FromDateTime(nowUtc).DayNumber;
+            if (daysLeft > warnDays)
+            {
+                return null;
+            }
+
+            var when = daysLeft <= 0 ? "today" : daysLeft == 1 ? "tomorrow" : $"in {daysLeft} days";
+
+            return new Notification
+            {
+                Id = Guid.NewGuid(),
+                UserId = subscription.UserId,
+                SubscriptionId = subscription.Id,
+                Kind = NotificationKind.SubscriptionExpiring,
+                Day = expiryDay,
+                Message = $"Your subscription expires {when}, on {expiryDay:yyyy-MM-dd}. Ask a librarian to renew it to keep borrowing.",
+                CreatedAtUtc = nowUtc
+            };
         }
 
         public void MarkRead(DateTime nowUtc) => ReadAtUtc ??= nowUtc;

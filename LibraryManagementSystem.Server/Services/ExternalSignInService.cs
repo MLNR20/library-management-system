@@ -19,7 +19,8 @@ namespace LibraryManagementSystem.Server.Services
     public interface IExternalSignInService
     {
         // Finds the user this provider login belongs to, or creates one. The account has no password and no role,
-        // exactly like a fresh registration: an administrator grants the role.
+        // exactly like a fresh registration: an administrator grants the role. A created account starts with a
+        // one-month subscription, as a registered one does.
         Task<ExternalSignInResult> FindOrCreateAsync(ExternalIdentity identity, CancellationToken cancellationToken = default);
     }
 
@@ -64,6 +65,8 @@ namespace LibraryManagementSystem.Server.Services
                 FirstName = firstName,
                 LastName = lastName
             };
+            // Every new account starts with a one-month subscription, saved in the same step as the account.
+            user.StartSubscription(DateTime.UtcNow);
 
             IdentityException.ThrowIfFailed(await users.CreateAsync(user));
             IdentityException.ThrowIfFailed(await users.AddLoginAsync(user, ToLoginInfo(identity)));

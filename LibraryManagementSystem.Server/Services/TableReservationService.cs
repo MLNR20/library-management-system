@@ -98,7 +98,14 @@ namespace LibraryManagementSystem.Server.Services
                 ?? throw new KeyNotFoundException($"Table {request.TableId} was not found.");
 
             var roles = await userManager.GetRolesAsync(user);
-            var reservation = TableReservation.Request(table, user, roles, startUtc, endUtc, request.Note, DateTime.UtcNow);
+            var now = DateTime.UtcNow;
+            var reservation = TableReservation.Request(table, user, roles, startUtc, endUtc, request.Note, now);
+
+            // Only an active subscription can file a request. The same refusal as an account that may not reserve.
+            if (SubscriptionValidator.Problem(await unitOfWork.FindAsync(requesterId, cancellationToken), now, "reserve a table") is { } problem)
+            {
+                throw new ReservationException(problem, ReservationError.NotAllowed);
+            }
             reservation.IdempotencyKey = idempotencyKey;
 
             await unitOfWork.Repository<TableReservation>().AddAsync(reservation, cancellationToken);

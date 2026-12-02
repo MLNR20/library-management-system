@@ -5,7 +5,14 @@ import {
     useNotifications,
 } from '../../api/notifications.ts';
 
-/** Bell in the student header: due-soon and overdue reminders written by the daily reminder job. */
+/** How each kind looks in the list: its label and the colour of its dot. */
+const kindStyles: Record<NotificationKind, { label: string; badge: string }> = {
+    [NotificationKind.DueSoon]: { label: 'Due soon', badge: 'badge-warning' },
+    [NotificationKind.Overdue]: { label: 'Overdue', badge: 'badge-error' },
+    [NotificationKind.SubscriptionExpiring]: { label: 'Subscription', badge: 'badge-info' },
+};
+
+/** Bell in the student header: due-soon and overdue reminders and subscription warnings written by the daily reminder job. */
 export function NotificationBell() {
     const { data: notifications = [] } = useNotifications();
     const markRead = useMarkNotificationRead();
@@ -44,11 +51,9 @@ export function NotificationBell() {
                                     onClick={() => !notification.isRead && markRead.mutate(notification.id)}
                                 >
                                     <span className="flex items-center gap-2">
-                                        <span
-                                            className={`badge badge-xs ${notification.kind === NotificationKind.Overdue ? 'badge-error' : 'badge-warning'}`}
-                                        />
+                                        <span className={`badge badge-xs ${kindStyles[notification.kind].badge}`} />
                                         <span className="text-xs opacity-70">
-                                            {notification.kind === NotificationKind.Overdue ? 'Overdue' : 'Due soon'} ·{' '}
+                                            {kindStyles[notification.kind].label} ·{' '}
                                             {new Date(notification.createdAtUtc).toLocaleDateString()}
                                         </span>
                                     </span>
