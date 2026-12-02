@@ -46,9 +46,18 @@ namespace LibraryManagementSystem.Server.Services
                 return null;
             }
 
+            // Saved by someone else since the caller read it: applying the caller's copy would silently undo that. The
+            // same exception as a save that loses the race, so both answer 409.
+            if (request.Version is { } seen && !seen.SequenceEqual(book.RowVersion))
+            {
+                throw new DbUpdateConcurrencyException($"Book {id} changed since the version sent was read.");
+            }
+
             BookMapper.Apply(request, book);
             book.ChangeCondition(request.Status);
             await ResolveRelationsAsync(book, request, cancellationToken);
+            // Writes the book's own row even when only its authors, languages or rows changed, so its version moves on.
+            unitOfWork.Books.Update(book);
             await unitOfWork.SaveChangesAsync(cancellationToken);
 
             return BookMapper.ToDto(book);

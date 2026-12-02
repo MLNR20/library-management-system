@@ -17,5 +17,7 @@ namespace LibraryManagementSystem.Server.Dtos.Books
         string GenreName,
         IReadOnlyList<AuthorDto> Authors,
         IReadOnlyList<LanguageDto> Languages,
-        IReadOnlyList<RowDto> Rows);
+        IReadOnlyList<RowDto> Rows,
+        // Changes with every save of the book; send it back with an update so a stale one is refused.
+        byte[] Version);
 }

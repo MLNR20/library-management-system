@@ -116,7 +116,9 @@ export function BooksPage() {
                 languageIds: book.languages.map(l => l.id),
                 rowIds: book.rows.map(r => r.id),
             })}
-            toRequest={values => ({
+            toRequest={(values, edited) => ({
+                // The version the form was filled from, so the server refuses to overwrite a newer one.
+                version: edited?.version,
                 title: values.title,
                 isbn: values.isbn,
                 edition: values.edition || null,

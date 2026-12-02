@@ -147,8 +147,12 @@ export interface Book {
     authors: Author[];
     languages: Language[];
     rows: Row[];
+    /** Changes with every save of the book. */
+    version: string;
 }
 export interface BookRequest {
+    /** For an update: the version of the book as it was read, so that a stale edit is refused. */
+    version?: string;
     title: string;
     isbn: string;
     edition: string | null;

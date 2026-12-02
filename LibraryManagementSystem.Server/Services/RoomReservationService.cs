@@ -130,25 +130,39 @@ namespace LibraryManagementSystem.Server.Services
 
         public async Task<RoomReservationDto?> ApproveAsync(Guid id, string deciderName, CancellationToken cancellationToken = default)
         {
-            var reservation = await FindTrackedAsync(id, cancellationToken);
+            RoomReservation? reservation = null;
+
+            // Looking for a clash and saving the approval must act as one step, or two librarians approving at the same
+            // moment could both find the room free. Table approvals do the same, so the two kinds see each other.
+            await unitOfWork.ExecuteSerializableAsync(async token =>
+            {
+                reservation = await FindTrackedAsync(id, token);
+                if (reservation is null)
+                {
+                    return;
+                }
+
+                var sectionId = reservation.SectionId;
+                var now = DateTime.UtcNow;
+                var approvedRooms = await unitOfWork.Repository<RoomReservation>().Query()
+                    .Where(r => r.SectionId == sectionId && r.Status == ReservationStatus.Approved && r.EndUtc > now)
+                    .ToListAsync(token);
+                var approvedTables = await (
+                    from table in unitOfWork.Repository<StudyTable>().Query().Where(t => t.SectionId == sectionId)
+                    join booking in unitOfWork.Repository<TableReservation>().Query()
+                        .Where(r => r.Status == ReservationStatus.Approved && r.EndUtc > now) on table.Id equals booking.TableId
+                    select booking)
+                    .ToListAsync(token);
+
+                reservation.Approve(deciderName, now, approvedRooms, approvedTables);
+                await unitOfWork.SaveChangesAsync(token);
+            }, cancellationToken);
+
             if (reservation is null)
             {
                 return null;
             }
 
-            var now = DateTime.UtcNow;
-            var approvedRooms = await unitOfWork.Repository<RoomReservation>().Query()
-                .Where(r => r.SectionId == reservation.SectionId && r.Status == ReservationStatus.Approved && r.EndUtc > now)
-                .ToListAsync(cancellationToken);
-            var approvedTables = await (
-                from table in unitOfWork.Repository<StudyTable>().Query().Where(t => t.SectionId == reservation.SectionId)
-                join booking in unitOfWork.Repository<TableReservation>().Query()
-                    .Where(r => r.Status == ReservationStatus.Approved && r.EndUtc > now) on table.Id equals booking.TableId
-                select booking)
-                .ToListAsync(cancellationToken);
-
-            reservation.Approve(deciderName, now, approvedRooms, approvedTables);
-            await unitOfWork.SaveChangesAsync(cancellationToken);
             await audit.WriteAsync(
                 AuditActions.RoomApproved,
                 target: $"{reservation.Section.Name}: {reservation.User.UserName}",
@@ -159,14 +173,26 @@ namespace LibraryManagementSystem.Server.Services
 
         public async Task<RoomReservationDto?> RejectAsync(Guid id, string deciderName, string? reason, CancellationToken cancellationToken = default)
         {
-            var reservation = await FindTrackedAsync(id, cancellationToken);
+            RoomReservation? reservation = null;
+
+            // Serializable like an approval, so a rejection made at the same moment cannot overwrite it.
+            await unitOfWork.ExecuteSerializableAsync(async token =>
+            {
+                reservation = await FindTrackedAsync(id, token);
+                if (reservation is null)
+                {
+                    return;
+                }
+
+                reservation.Reject(deciderName, DateTime.UtcNow, reason);
+                await unitOfWork.SaveChangesAsync(token);
+            }, cancellationToken);
+
             if (reservation is null)
             {
                 return null;
             }
 
-            reservation.Reject(deciderName, DateTime.UtcNow, reason);
-            await unitOfWork.SaveChangesAsync(cancellationToken);
             await audit.WriteAsync(
                 AuditActions.RoomRejected,
                 target: $"{reservation.Section.Name}: {reservation.User.UserName}",
@@ -178,19 +204,30 @@ namespace LibraryManagementSystem.Server.Services
 
         public async Task<RoomReservationDto?> CancelAsync(Guid id, string requesterId, bool isStaff, CancellationToken cancellationToken = default)
         {
-            var reservation = await FindTrackedAsync(id, cancellationToken);
+            RoomReservation? reservation = null;
+
+            await unitOfWork.ExecuteSerializableAsync(async token =>
+            {
+                reservation = await FindTrackedAsync(id, token);
+                if (reservation is null)
+                {
+                    return;
+                }
+
+                if (!isStaff && reservation.UserId != requesterId)
+                {
+                    throw new UnauthorizedAccessException("You can only cancel your own reservations.");
+                }
+
+                reservation.Cancel(DateTime.UtcNow);
+                await unitOfWork.SaveChangesAsync(token);
+            }, cancellationToken);
+
             if (reservation is null)
             {
                 return null;
             }
 
-            if (!isStaff && reservation.UserId != requesterId)
-            {
-                throw new UnauthorizedAccessException("You can only cancel your own reservations.");
-            }
-
-            reservation.Cancel(DateTime.UtcNow);
-            await unitOfWork.SaveChangesAsync(cancellationToken);
             await audit.WriteAsync(
                 AuditActions.RoomCancelled,
                 target: $"{reservation.Section.Name}: {reservation.User.UserName}",
