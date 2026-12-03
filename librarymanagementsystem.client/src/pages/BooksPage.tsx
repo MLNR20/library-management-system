@@ -22,12 +22,12 @@ const columns = helper.columns([
     helper.accessor('title', { header: 'Title' }),
     helper.accessor(book => book.authors.map(a => a.name).join(', '), { id: 'authors', header: 'Authors' }),
     helper.accessor('genreName', { header: 'Genre', filterFn: 'equalsString' }),
-    helper.accessor('isbn', { header: 'ISBN' }),
+    helper.accessor('isbn', { header: 'ISBN', cell: info => <span className="whitespace-nowrap">{info.getValue()}</span> }),
     helper.accessor(book => bookStatusLabels[book.status], {
         id: 'status',
         header: 'Status',
         filterFn: 'equalsString',
-        cell: info => <span className={`badge ${statusBadge[info.getValue()]}`}>{info.getValue()}</span>,
+        cell: info => <span className={`badge whitespace-nowrap ${statusBadge[info.getValue()]}`}>{info.getValue()}</span>,
     }),
     helper.accessor(book => book.rows.map(rowLabel).join('; '), {
         id: 'location',
@@ -35,7 +35,7 @@ const columns = helper.columns([
         cell: info => info.getValue() || <span className="opacity-40">—</span>,
     }),
     helper.accessor('pages', { header: 'Pages' }),
-    helper.accessor('dateAcquired', { header: 'Acquired' }),
+    helper.accessor('dateAcquired', { header: 'Acquired', cell: info => <span className="whitespace-nowrap">{info.getValue()}</span> }),
 ]);
 
 const statusOptions = Object.entries(bookStatusLabels).map(([value, label]) => ({ value, label }));

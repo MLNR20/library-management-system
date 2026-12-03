@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router';
 import { useAuth } from '../../auth/useAuth.ts';
+import { Brand } from './Brand.tsx';
 import { useLightTheme } from './useLightTheme.ts';
 
 /** Public top bar shared by the landing, login and registration pages. These pages are always in the light theme. */
@@ -12,8 +13,8 @@ export function SiteNavbar() {
     return (
         <header className="navbar sticky top-0 z-30 border-b border-base-300 bg-base-100/90 backdrop-blur">
             <div className="mx-auto flex w-full max-w-6xl items-center gap-2 px-2">
-                <Link to="/welcome" className="flex-1 font-brand text-2xl font-bold tracking-wide whitespace-nowrap text-primary">
-                    Alexandria
+                <Link to="/welcome" className="flex-1">
+                    <Brand className="text-2xl" />
                 </Link>
                 {user ? (
                     <>

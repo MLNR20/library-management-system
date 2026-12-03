@@ -72,26 +72,29 @@ export function CrudPage<
             id: 'actions',
             header: () => <span className="sr-only">Actions</span>,
             cell: ({ row }) => (
-                <div className="flex justify-end gap-2">
+                // Icons only, so the buttons do not outweigh the data; each is named in its tooltip and for screen readers.
+                <div className="flex justify-end gap-1">
                     <button
-                        className="btn btn-outline btn-sm"
+                        className="btn btn-ghost btn-sm btn-square"
+                        aria-label={`Edit ${itemLabel(row.original)}`}
+                        title="Edit"
                         onClick={() => {
                             setFormError(undefined);
                             setEditing({ mode: 'edit', item: row.original });
                         }}
                     >
                         <EditIcon className="h-4 w-4" />
-                        Edit
                     </button>
                     <button
-                        className="btn btn-outline btn-error btn-sm"
+                        className="btn btn-ghost btn-sm btn-square text-error"
+                        aria-label={`Delete ${itemLabel(row.original)}`}
+                        title="Delete"
                         onClick={() => {
                             remove.reset();
                             setDeleting(row.original);
                         }}
                     >
                         <TrashIcon className="h-4 w-4" />
-                        Delete
                     </button>
                 </div>
             ),

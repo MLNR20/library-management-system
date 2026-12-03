@@ -1,21 +1,28 @@
 import { NavLink, Outlet, useNavigate } from 'react-router';
 import { useAuth } from '../../auth/useAuth.ts';
+import { Brand } from './Brand.tsx';
 import { NotificationBell } from './NotificationBell.tsx';
-import { useDarkTheme } from './useDarkTheme.ts';
+import { ThemeToggle } from './ThemeToggle.tsx';
 
-const navLinkClass = ({ isActive }: { isActive: boolean }) => `btn btn-sm ${isActive ? 'btn-primary' : 'btn-ghost'}`;
+const navLinkClass = ({ isActive }: { isActive: boolean }) => `btn btn-sm shrink-0 ${isActive ? 'btn-primary' : 'btn-ghost'}`;
 
 /** A lighter frame for readers: find a book and see where it is, without the staff menus. */
 export function StudentLayout() {
     const { user, logout } = useAuth();
     const navigate = useNavigate();
-    const [dark, setDark] = useDarkTheme();
 
     return (
         <div className="flex min-h-screen flex-col">
             <header className="navbar sticky top-0 z-30 flex-wrap gap-2 border-b border-base-300 bg-base-100">
-                <div className="flex-none px-2 text-xl font-bold">📚 Library</div>
-                <nav className="flex flex-1 items-center gap-1" aria-label="Student">
+                <div className="flex-none px-2">
+                    <Brand className="text-xl" />
+                </div>
+                {/* Below the widest screens the links take a row of their own, which scrolls sideways if it has to. */}
+                <div className="flex-1 xl:hidden" />
+                <nav
+                    className="order-last flex w-full items-center gap-1 overflow-x-auto pb-2 xl:order-none xl:w-auto xl:flex-1 xl:pb-0"
+                    aria-label="Student"
+                >
                     <NavLink to="/student" end className={navLinkClass}>
                         Dashboard
                     </NavLink>
@@ -38,16 +45,7 @@ export function StudentLayout() {
                         Reserve a room
                     </NavLink>
                 </nav>
-                <label className="flex flex-none cursor-pointer items-center gap-2 pr-2 text-sm">
-                    <span>Dark</span>
-                    <input
-                        type="checkbox"
-                        className="toggle"
-                        checked={dark}
-                        onChange={event => setDark(event.target.checked)}
-                        aria-label="Dark theme"
-                    />
-                </label>
+                <ThemeToggle />
                 <div className="flex flex-none items-center gap-2">
                     <NotificationBell />
                     <div className="dropdown dropdown-end">

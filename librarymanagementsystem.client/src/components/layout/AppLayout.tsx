@@ -2,8 +2,9 @@ import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router';
 import { useAuth } from '../../auth/useAuth.ts';
+import { Brand } from './Brand.tsx';
 import { ClockWidget } from './ClockWidget.tsx';
-import { useDarkTheme } from './useDarkTheme.ts';
+import { ThemeToggle } from './ThemeToggle.tsx';
 import {
     AnnouncementIcon,
     AuditIcon,
@@ -21,6 +22,7 @@ import {
     SectionIcon,
     ShelfIcon,
     ShieldIcon,
+    SignOutIcon,
     UsersIcon,
 } from '../ui/icons.tsx';
 
@@ -97,10 +99,10 @@ export function AppLayout() {
     const { user, isAdmin, isStaff, logout } = useAuth();
     const groups = isAdmin ? [...navGroups, adminGroup] : navGroups;
     // Time cards, reservations and tables belong to librarians and administrators only.
-    const visibleGroups = groups.map(group => ({
-        ...group,
-        items: group.items.filter(item => isStaff || !item.staffOnly),
-    }));
+    // A group with nothing left in it is dropped, so no heading stands on its own.
+    const visibleGroups = groups
+        .map(group => ({ ...group, items: group.items.filter(item => isStaff || !item.staffOnly) }))
+        .filter(group => group.items.length > 0);
     // The profile at the foot of the sidebar: the user's name if they gave one, and the first letter of their user name.
     const displayName = [user?.firstName, user?.lastName].filter(Boolean).join(' ') || user?.userName || 'Signed in';
     const initial = (user?.userName ?? '?').charAt(0).toUpperCase();
@@ -135,8 +137,6 @@ export function AppLayout() {
             drawerToggle.current.checked = !drawerToggle.current.checked;
         }
     };
-    const [dark, setDark] = useDarkTheme();
-
     const closeDrawer = () => {
         if (drawerToggle.current) drawerToggle.current.checked = false;
     };
@@ -169,20 +169,15 @@ export function AppLayout() {
                             </svg>
                         </button>
                     </div>
-                    <div className="flex-1 px-2 font-semibold">Library Management System</div>
+                    {/* The sidebar carries the name when it is open, so the header only shows it when the sidebar is away. */}
+                    <div className="min-w-0 flex-1 px-2">
+                        <Brand className={`text-xl ${sidebarOpen ? 'lg:hidden' : ''}`} />
+                    </div>
                     {isStaff && <ClockWidget />}
-                    <label className="flex flex-none cursor-pointer items-center gap-2 pr-2 text-sm">
-                        <span>Dark</span>
-                        <input
-                            type="checkbox"
-                            className="toggle"
-                            checked={dark}
-                            onChange={e => setDark(e.target.checked)}
-                            aria-label="Dark theme"
-                        />
-                    </label>
-                    <div className="flex flex-none items-center gap-2 pl-2">
-                        <span className="hidden text-sm sm:inline">{user?.userName}</span>
+                    <ThemeToggle />
+                    {/* On phones this moves into the menu. */}
+                    <div className="hidden flex-none items-center gap-2 pl-2 sm:flex">
+                        <span className="text-sm">{user?.userName}</span>
                         <button className="btn btn-ghost btn-sm" onClick={handleLogout}>
                             Sign out
                         </button>
@@ -197,7 +192,9 @@ export function AppLayout() {
             <div className="drawer-side z-40">
                 <label htmlFor="app-drawer" aria-label="Close menu" className="drawer-overlay" />
                 <aside id="app-sidebar" className="flex min-h-full w-64 flex-col bg-base-200">
-                    <div className="px-6 py-5 text-xl font-bold">📚 Library</div>
+                    <div className="px-6 py-5">
+                        <Brand className="text-2xl" />
+                    </div>
                     <nav aria-label="Main">
                         {visibleGroups.map((group, index) => (
                             <div key={group.title ?? 'main'}>
@@ -220,6 +217,15 @@ export function AppLayout() {
                                 </ul>
                             </div>
                         ))}
+                        {/* On phones the header has no room for it, so it closes the menu, under Administration. */}
+                        <ul className="menu w-full px-3 sm:hidden">
+                            <li>
+                                <button type="button" onClick={handleLogout}>
+                                    <SignOutIcon className={iconClass} />
+                                    Sign out
+                                </button>
+                            </li>
+                        </ul>
                     </nav>
                     {/* Who is signed in: a round profile icon with their initial, kept in view at the foot of the sidebar. */}
                     <div className="sticky bottom-0 mt-auto flex items-center gap-3 border-t border-base-300 bg-base-200 px-5 py-3">
@@ -228,7 +234,7 @@ export function AppLayout() {
                                 <span className="text-lg font-semibold">{initial}</span>
                             </div>
                         </div>
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                             <div className="truncate text-sm font-semibold">{displayName}</div>
                             <div className="truncate text-xs opacity-70">{roleLabel}</div>
                         </div>

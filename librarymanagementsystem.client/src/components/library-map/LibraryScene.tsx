@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { RefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Html, OrbitControls, useContextBridge } from '@react-three/drei';
+import { OrbitControls, useContextBridge } from '@react-three/drei';
 import * as THREE from 'three';
 import type { Book } from '../../api/resources.ts';
 import { SectionModel } from '../../api/resources.ts';
@@ -20,6 +20,7 @@ import { RoutePath } from './RoutePath.tsx';
 import type { Route } from './route.ts';
 import type { WalkPath } from './walkthrough.ts';
 import { sectionColor, statusColors } from './palette.ts';
+import { SceneLabel } from './SceneLabel.tsx';
 import { TILE_WORLD_SIZE, createFloorTileTexture } from './floorTileTexture.ts';
 import { useLibraryDrag } from './useLibraryDrag.ts';
 
@@ -333,20 +334,20 @@ function FloorModel({ layout, depth, storey, index, hasFloorAbove, seeThrough }:
                 <WingRoom key={wing.index} wing={wing} hall={hall} seeThrough={seeThrough} />
             ))}
             {(!seeThrough || hasFloorAbove) && <Stairs width={hall} storey={storey} hasFloorAbove={hasFloorAbove} />}
-            <Html position={[-hall / 2 + 0.3, 0.1, hall / 2]} style={{ pointerEvents: 'none' }}>
+            <SceneLabel position={[-hall / 2 + 0.3, 0.1, hall / 2]} style={{ pointerEvents: 'none' }}>
                 <div className="rounded bg-base-100/80 px-2 py-0.5 text-xs font-bold whitespace-nowrap">
                     {layout.floor.name}
                 </div>
-            </Html>
+            </SceneLabel>
             {layout.shelves.map(shelf => (
                 <ShelfModel key={shelf.shelf.id} layout={shelf} x={shelf.x} z={shelf.z} ornate={ground} />
             ))}
             {layout.shelves.length === 0 && (
-                <Html position={[0, 0.5, 0]} center style={{ pointerEvents: 'none' }}>
+                <SceneLabel position={[0, 0.5, 0]} center style={{ pointerEvents: 'none' }}>
                     <div className="rounded bg-base-100/80 px-2 py-1 text-xs whitespace-nowrap opacity-70">
                         No shelves on this floor yet
                     </div>
-                </Html>
+                </SceneLabel>
             )}
         </group>
     );
@@ -380,12 +381,12 @@ function WingRoom({ wing, hall, seeThrough }: WingRoomProps) {
                 readingTables(hall, wing).map(({ z, xs }) => <TableSet key={z} xs={xs} depth={hall} z={z} seeThrough={seeThrough} />)}
             {isStudyRoom &&
                 studyRooms(hall, wing).map(room => <StudyRoomModel key={`${room.x},${room.z}`} room={room} seeThrough={seeThrough} />)}
-            <Html position={[rect.x, 0.1, rect.z + outward * (rect.hz - 0.4)]} center style={{ pointerEvents: 'none' }} distanceFactor={11}>
+            <SceneLabel position={[rect.x, 0.1, rect.z + outward * (rect.hz - 0.4)]} center style={{ pointerEvents: 'none' }} distanceFactor={11}>
                 <div className="rounded px-2 py-0.5 text-xs font-bold whitespace-nowrap text-black" style={{ background: tint }}>
                     {isStudyRoom ? 'Study room' : isReadingRoom ? 'Reading room' : `Wing ${wing.index + 1}`}
                     {wing.sections.length > 0 && ` · ${wing.sections.map(s => s.name).join(', ')}`}
                 </div>
-            </Html>
+            </SceneLabel>
         </group>
     );
 }
@@ -446,14 +447,14 @@ function ShelfModel({ layout, x, z, ornate = false }: ShelfModelProps) {
             ))}
 
             {layout.tiers.length === 0 && (
-                <Html position={[0, bodyHeight / 2, 0.1]} center style={{ pointerEvents: 'none' }}>
+                <SceneLabel position={[0, bodyHeight / 2, 0.1]} center style={{ pointerEvents: 'none' }}>
                     <div className="rounded bg-base-100/80 px-2 py-0.5 text-[10px] whitespace-nowrap opacity-70">
                         No rows yet
                     </div>
-                </Html>
+                </SceneLabel>
             )}
 
-            <Html position={[0, bodyHeight + (ornate ? 0.85 : 0.45), 0]} center style={{ pointerEvents: 'none' }} distanceFactor={11}>
+            <SceneLabel position={[0, bodyHeight + (ornate ? 0.85 : 0.45), 0]} center style={{ pointerEvents: 'none' }} distanceFactor={11}>
                 <div className="flex flex-col items-center gap-0.5 whitespace-nowrap">
                     <span className="rounded bg-base-100/85 px-2 py-0.5 text-xs font-semibold">{layout.shelf.name}</span>
                     {layout.sections.map(section => (
@@ -466,7 +467,7 @@ function ShelfModel({ layout, x, z, ornate = false }: ShelfModelProps) {
                         </span>
                     ))}
                 </div>
-            </Html>
+            </SceneLabel>
         </group>
     );
 }
@@ -493,7 +494,7 @@ function Tier({ tier, index, dropState }: { tier: TierLayout; index: number; dro
                 </mesh>
             )}
 
-            <Html
+            <SceneLabel
                 position={[-SHELF_WIDTH / 2 - 0.1, midY, SHELF_DEPTH / 2]}
                 style={{ pointerEvents: 'none' }}
                 distanceFactor={11}
@@ -501,7 +502,7 @@ function Tier({ tier, index, dropState }: { tier: TierLayout; index: number; dro
                 <div className="-translate-x-full rounded bg-base-100/80 px-1 text-[10px] whitespace-nowrap">
                     {row.name}
                 </div>
-            </Html>
+            </SceneLabel>
 
             <TierBooks tier={tier} index={index} />
         </group>
@@ -565,9 +566,9 @@ function TierBooks({ tier, index }: { tier: TierLayout; index: number }) {
                 );
             })}
             {overflow > 0 && (
-                <Html position={[SHELF_WIDTH / 2 - 0.2, floorY + 0.15, SHELF_DEPTH / 2]} style={{ pointerEvents: 'none' }} distanceFactor={11}>
+                <SceneLabel position={[SHELF_WIDTH / 2 - 0.2, floorY + 0.15, SHELF_DEPTH / 2]} style={{ pointerEvents: 'none' }} distanceFactor={11}>
                     <div className="rounded bg-base-100/90 px-1 text-[10px] font-semibold whitespace-nowrap">+{overflow}</div>
-                </Html>
+                </SceneLabel>
             )}
         </group>
     );
