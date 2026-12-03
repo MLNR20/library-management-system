@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { genrePopularityKey } from './genrePopularity.ts';
 import { api } from '../lib/api.ts';
 import { BookStatus } from './resources.ts';
 
@@ -88,6 +89,8 @@ function useReservationMutation<TVars>(fn: (vars: TVars) => Promise<unknown>) {
             Promise.all([
                 queryClient.invalidateQueries({ queryKey: reservationsKey }),
                 queryClient.invalidateQueries({ queryKey: ['books'] }),
+                // Handing a book over opens a loan.
+                queryClient.invalidateQueries({ queryKey: genrePopularityKey }),
             ]),
     });
 }
