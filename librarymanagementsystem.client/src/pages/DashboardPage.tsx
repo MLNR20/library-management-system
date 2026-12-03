@@ -176,21 +176,13 @@ export function DashboardPage() {
             <div className="flex flex-col gap-8">
                 <CategoryLinks to={[categories.attention, categories.today, categories.trends, categories.collection]} />
 
-                <div className="grid grid-cols-1 gap-8 2xl:grid-cols-2 2xl:gap-4">
-                    <DashboardSection category={categories.loans}>
-                        {/* Two to a row on phones, with the third across the bottom. */}
-                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 max-sm:[&>*:last-child]:col-span-2">
-                            <StatCard label="Borrowed" value={borrowed ?? '—'} hint="Currently on loan" icon={<LoanIcon />} />
-                            <DueStatCards />
-                        </div>
-                    </DashboardSection>
-                    <DashboardSection category={categories.catalogue}>
-                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 max-sm:[&>*:last-child]:col-span-2">
-                            <StatCard label="Books" value={count(books)} hint="Titles in the catalogue" icon={<BookIcon />} />
-                            <StatCard label="Authors" value={count(authors)} hint="Writers on record" icon={<AuthorIcon />} />
-                            <StatCard label="Genres" value={count(genres)} hint="Subjects covered" icon={<GenreIcon />} />
-                        </div>
-                    </DashboardSection>
+                {/* The loan counts, then the catalogue's: a row each from tablets up, two to a row on phones. */}
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+                    <StatCard label="Borrowed" value={borrowed ?? '—'} hint="Currently on loan" icon={<LoanIcon />} />
+                    <DueStatCards />
+                    <StatCard label="Books" value={count(books)} hint="Titles in the catalogue" icon={<BookIcon />} />
+                    <StatCard label="Authors" value={count(authors)} hint="Writers on record" icon={<AuthorIcon />} />
+                    <StatCard label="Genres" value={count(genres)} hint="Subjects covered" icon={<GenreIcon />} />
                 </div>
 
                 {/* Charts on the left, what is waiting on a librarian on the right. On phones the waiting work comes first. */}
