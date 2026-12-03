@@ -6,12 +6,13 @@ import type { FormField } from '../components/form/FormBuilder.tsx';
 import { RoomCell } from '../components/tables/RoomCell.tsx';
 import { floorHooks, isReadingRoomModel, SectionModel, sectionHooks, shelfHooks } from '../api/resources.ts';
 import type { Section } from '../api/resources.ts';
+import { compareNames } from '../lib/compareNames.ts';
 
 // A reading room is a section whose model is ReadingRoom or StudyRoom (the glass-walled room): this page manages just those.
 
 const helper = createDataTableColumnHelper<Section>();
 const columns = helper.columns([
-    helper.accessor('name', { header: 'Name' }),
+    helper.accessor('name', { header: 'Name', sortFn: (a, b) => compareNames(a.original.name, b.original.name) }),
     helper.accessor('floorName', { header: 'Floor' }),
     helper.accessor('shelfName', { header: 'Shelf' }),
     helper.display({ id: 'furnishing', header: 'Tables and seats', cell: info => <RoomCell section={info.row.original} part="furnishing" /> }),

@@ -44,6 +44,7 @@ export function ForgotPasswordPage() {
                     fields={fields}
                     defaultValues={{ email: '' }}
                     submitLabel="Send reset link"
+                    fullWidthSubmit
                     formError={formError}
                     onSubmit={async values => {
                         setFormError(undefined);

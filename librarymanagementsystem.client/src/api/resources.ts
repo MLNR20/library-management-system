@@ -1,4 +1,5 @@
 import { createCrudHooks } from '../lib/crud.ts';
+import { compareNames } from '../lib/compareNames.ts';
 
 // Mirrors the Dtos in LibraryManagementSystem.Server.
 
@@ -219,7 +220,7 @@ export const languageHooks = createCrudHooks<Language, LanguageRequest>('languag
 export const floorHooks = createCrudHooks<Floor, FloorRequest>('floors');
 export const shelfHooks = createCrudHooks<Shelf, ShelfRequest>('shelves');
 export const rowHooks = createCrudHooks<Row, RowRequest>('rows');
-export const sectionHooks = createCrudHooks<Section, SectionRequest>('sections');
+export const sectionHooks = createCrudHooks<Section, SectionRequest>('sections', (a, b) => compareNames(a.name, b.name));
 export const announcementHooks = createCrudHooks<Announcement, AnnouncementRequest>('announcements');
 export const newsHooks = createCrudHooks<NewsPost, NewsPostRequest>('news');
 export const faqHooks = createCrudHooks<Faq, FaqRequest>('faqs');

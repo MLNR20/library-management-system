@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { useAuth } from '../auth/useAuth.ts';
 import { bookHooks, bookStatusLabels, floorHooks, rowHooks, sectionHooks, shelfHooks } from '../api/resources.ts';
 import type { Book, BookRequest } from '../api/resources.ts';
 import { BookListPanel } from '../components/library-map/BookListPanel.tsx';
@@ -36,7 +37,10 @@ function toBookRequest(book: Book, rowIds: string[]): BookRequest {
 }
 
 /** `readOnly` is the readers' map: the same view, but books cannot be moved. */
-export function LibraryMapPage({ readOnly = false }: { readOnly?: boolean }) {
+export function LibraryMapPage({ readOnly: forReaders = false }: { readOnly?: boolean }) {
+    // Only staff may move books (the API refuses everyone else), so no one else is offered it.
+    const { isStaff } = useAuth();
+    const readOnly = forReaders || !isStaff;
     const books = bookHooks.useList();
     const floors = floorHooks.useList();
     const shelves = shelfHooks.useList();
@@ -236,73 +240,79 @@ function MapBody({ readOnly, books, layouts, rowLabels, saving, notice, onDismis
                 </div>
             )}
 
-            <div className="grid min-h-[34rem] flex-1 gap-3 lg:h-[calc(100vh-17rem)] lg:flex-none lg:grid-cols-[20rem_minmax(0,1fr)]">
+            <div className="grid min-h-[34rem] flex-1 grid-cols-[minmax(0,1fr)] gap-3 lg:h-[calc(100vh-17rem)] lg:flex-none lg:grid-cols-[20rem_minmax(0,1fr)]">
                 <BookListPanel books={books} readOnly={readOnly} search={search} onSearchChange={setSearch} />
 
-                <div className="relative min-h-[26rem] overflow-hidden rounded-box border border-base-300 bg-base-200">
-                    <LibraryCanvas floors={visible} stacked={activeChoice === 'all'} route={route} />
+                {/* The 3D view with its legend underneath. On phones it comes before the book list. */}
+                <div className="flex min-w-0 flex-col overflow-hidden rounded-box border border-base-300 bg-base-200 max-lg:order-first">
+                    <div className="relative min-h-80 flex-1 lg:min-h-0">
+                        {/* The scene's labels carry very high z-indexes; this keeps them beneath the panels laid over it. */}
+                        <div className="absolute inset-0 z-0">
+                            <LibraryCanvas floors={visible} stacked={activeChoice === 'all'} route={route} />
+                        </div>
 
-                    {/* Overlays let pointer events through so the canvas underneath keeps working. */}
-                    <div className="pointer-events-none absolute top-3 left-3 max-w-72 rounded-box bg-base-100/90 p-3 text-sm shadow">
-                        {infoBook ? (
-                            <>
-                                <div className="font-semibold">{infoBook.title}</div>
-                                <div className="opacity-70">
-                                    {infoBook.authors.map(a => a.name).join(', ') || 'Unknown author'}
+                        {/* Overlays let pointer events through so the canvas underneath keeps working. */}
+                        <div className="pointer-events-none absolute top-3 left-3 max-w-72 rounded-box bg-base-100/90 p-3 text-sm shadow max-sm:text-xs">
+                            {infoBook ? (
+                                <>
+                                    <div className="font-semibold">{infoBook.title}</div>
+                                    <div className="opacity-70">
+                                        {infoBook.authors.map(a => a.name).join(', ') || 'Unknown author'}
+                                    </div>
+                                    <div className="mt-1 text-xs">{bookStatusLabels[infoBook.status]}</div>
+                                    <ul className="mt-1 text-xs opacity-80">
+                                        {infoBook.rows.length === 0 && <li>Not shelved yet</li>}
+                                        {infoBook.rows.map(r => (
+                                            <li key={r.id}>{rowLabels.get(r.id) ?? r.name}</li>
+                                        ))}
+                                    </ul>
+                                </>
+                            ) : (
+                                <span className="opacity-70">Drag to rotate, scroll to zoom, right-drag to pan. Hover a book for details.</span>
+                            )}
+                        </div>
+
+                        {routeBook && (
+                            <div className="absolute top-3 right-3 max-w-64 rounded-box bg-base-100/95 p-3 text-sm shadow">
+                                <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                        <div className="text-xs opacity-70">Route to</div>
+                                        <div className="truncate font-semibold">{routeBook.title}</div>
+                                    </div>
+                                    <button
+                                        className="btn btn-ghost btn-xs"
+                                        onClick={() => {
+                                            setSearch('');
+                                            selectBook(null);
+                                        }}
+                                        aria-label="Clear the route"
+                                    >
+                                        Clear
+                                    </button>
                                 </div>
-                                <div className="mt-1 text-xs">{bookStatusLabels[infoBook.status]}</div>
-                                <ul className="mt-1 text-xs opacity-80">
-                                    {infoBook.rows.length === 0 && <li>Not shelved yet</li>}
-                                    {infoBook.rows.map(r => (
-                                        <li key={r.id}>{rowLabels.get(r.id) ?? r.name}</li>
-                                    ))}
-                                </ul>
-                            </>
-                        ) : (
-                            <span className="opacity-70">Drag to rotate, scroll to zoom, right-drag to pan. Hover a book for details.</span>
+                                {route ? (
+                                    <>
+                                        <ol className="mt-2 list-decimal space-y-1 pl-4 text-xs">
+                                            {route.steps.map(step => (
+                                                <li key={step}>{step}</li>
+                                            ))}
+                                        </ol>
+                                        <div className="mt-2 text-xs opacity-70">
+                                            About {Math.max(1, Math.round(route.distance))} m on foot.
+                                        </div>
+                                    </>
+                                ) : (
+                                    <p className="mt-2 text-xs opacity-80">
+                                        {routeBook.rows.length === 0
+                                            ? 'This book is not shelved, so there is no route.'
+                                            : 'Its shelf is not on the floors shown.'}
+                                    </p>
+                                )}
+                            </div>
                         )}
                     </div>
 
-                    {routeBook && (
-                        <div className="absolute top-3 right-3 max-w-64 rounded-box bg-base-100/95 p-3 text-sm shadow">
-                            <div className="flex items-start justify-between gap-2">
-                                <div className="min-w-0">
-                                    <div className="text-xs opacity-70">Route to</div>
-                                    <div className="truncate font-semibold">{routeBook.title}</div>
-                                </div>
-                                <button
-                                    className="btn btn-ghost btn-xs"
-                                    onClick={() => {
-                                        setSearch('');
-                                        selectBook(null);
-                                    }}
-                                    aria-label="Clear the route"
-                                >
-                                    Clear
-                                </button>
-                            </div>
-                            {route ? (
-                                <>
-                                    <ol className="mt-2 list-decimal space-y-1 pl-4 text-xs">
-                                        {route.steps.map(step => (
-                                            <li key={step}>{step}</li>
-                                        ))}
-                                    </ol>
-                                    <div className="mt-2 text-xs opacity-70">
-                                        About {Math.max(1, Math.round(route.distance))} m on foot.
-                                    </div>
-                                </>
-                            ) : (
-                                <p className="mt-2 text-xs opacity-80">
-                                    {routeBook.rows.length === 0
-                                        ? 'This book is not shelved, so there is no route.'
-                                        : 'Its shelf is not on the floors shown.'}
-                                </p>
-                            )}
-                        </div>
-                    )}
-
-                    <div className="pointer-events-none absolute bottom-3 left-3 flex max-w-[calc(100%-1.5rem)] flex-wrap gap-x-3 gap-y-1 rounded-box bg-base-100/90 px-3 py-2 text-xs shadow">
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 border-t border-base-300 bg-base-100 px-3 py-2 text-xs">
                         {Object.entries(bookStatusLabels).map(([value, label]) => (
                             <span key={value} className="flex items-center gap-1">
                                 <span className="h-2.5 w-2.5 rounded-sm" style={{ background: statusColors[Number(value) as keyof typeof statusColors] }} />

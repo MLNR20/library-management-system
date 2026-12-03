@@ -23,17 +23,18 @@ export function AuthLayout({ title, subtitle, children, footer }: AuthLayoutProp
             <div className="hero-photo relative hidden lg:sticky lg:top-0 lg:block lg:h-screen">
                 <PhotoCredit />
             </div>
-            <div className="flex items-center justify-center px-4 py-10">
-                <div className="flex w-full max-w-sm flex-col gap-4">
-                    <Link to="/welcome" aria-label="Alexandria" className="self-start rounded-box bg-primary p-4 text-white">
-                        <span className="block size-[1em] text-center font-brand text-3xl leading-none font-bold">A</span>
+            <div className="flex items-center justify-center px-4 py-10 sm:px-8 xl:px-12">
+                {/* The form takes the whole width of its half; field labels are a size up from the app's default. */}
+                <div className="flex w-full flex-col gap-4 [&_.fieldset-legend]:text-sm">
+                    <Link to="/welcome" aria-label="Alexandria" className="self-start rounded-field bg-primary p-2 text-white">
+                        <span className="block size-[1em] text-center font-brand text-xl leading-none font-bold">A</span>
                     </Link>
                     <div>
                         <h1 className="text-2xl font-bold">{title}</h1>
                         <p className="mt-[0.1rem] text-[1.2rem] opacity-70">{subtitle}</p>
                     </div>
                     {children}
-                    <p className="text-center text-sm">{footer}</p>
+                    <p className="text-center text-[1.075rem]">{footer}</p>
                 </div>
             </div>
         </main>

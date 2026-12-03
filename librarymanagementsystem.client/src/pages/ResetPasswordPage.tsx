@@ -63,6 +63,7 @@ export function ResetPasswordPage() {
                         fields={fields}
                         defaultValues={{ password: '', confirmPassword: '' }}
                         submitLabel="Reset password"
+                        fullWidthSubmit
                         formError={formError}
                         onSubmit={async values => {
                             setFormError(undefined);
