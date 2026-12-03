@@ -10,11 +10,17 @@ namespace LibraryManagementSystem.Server.Controllers
     [ApiController]
     [Authorize]
     [Route("api/genres")]
-    public class GenresController(IGenreService genres) : ControllerBase
+    public class GenresController(IGenreService genres, IGenrePopularityService popularity) : ControllerBase
     {
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<GenreDto>>> GetAll(CancellationToken cancellationToken) =>
             Ok(await genres.GetAllAsync(cancellationToken));
+
+        // For the staff dashboard: genres ranked by how often their books are borrowed.
+        [Authorize(Roles = AppRoles.Staff)]
+        [HttpGet("popularity")]
+        public async Task<ActionResult<IReadOnlyList<GenrePopularityDto>>> GetPopularity(CancellationToken cancellationToken) =>
+            Ok(await popularity.GetAsync(cancellationToken));
 
         [HttpGet("{id:guid}")]
         public async Task<ActionResult<GenreDto>> GetById(Guid id, CancellationToken cancellationToken)
