@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { BookReservationStatus, formatDay, reservationActions, useApproveBookReturn, useBookReservations } from '../../api/bookReservations.ts';
+import { BookReservationStatus, formatDay, reservationActions, useApproveBookReturn, useBookReservations, useCollectBook } from '../../api/bookReservations.ts';
 import { BookingKind, useTodaysBookings } from '../../api/dashboard.ts';
 import { useDueLoans } from '../../api/loanInsights.ts';
+import { useApproveRoomReservation, useRoomReservations } from '../../api/rooms.ts';
+import { formatReservationTime, ReservationStatus } from '../../api/tables.ts';
 import { getErrorMessage } from '../../lib/api.ts';
 import { QueueCard } from './QueueCard.tsx';
 
@@ -10,6 +12,132 @@ import { QueueCard } from './QueueCard.tsx';
 const SHOWN = 5;
 
 const time = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
+
+/** Books a student has reserved that are waiting to be handed over; handing one over opens the loan. */
+export function BooksToHandOver() {
+    const reservations = useBookReservations();
+    const collect = useCollectBook();
+    const [error, setError] = useState<string>();
+
+    // Oldest first: the student who reserved longest ago is served first.
+    const waiting = (reservations.data ?? [])
+        .filter(r => r.status === BookReservationStatus.Reserved)
+        .sort((a, b) => a.reservedAtUtc.localeCompare(b.reservedAtUtc));
+
+    return (
+        <QueueCard
+            title="Books to be borrowed"
+            description="Reserved by students and waiting for a librarian to hand over."
+            count={reservations.data && waiting.length}
+            query={reservations}
+            empty={waiting.length === 0}
+            emptyMessage="No books are waiting to be handed over."
+            actionError={error}
+        >
+            <table className="table table-sm">
+                <thead>
+                    <tr>
+                        <th>Book and student</th>
+                        <th className="hidden sm:table-cell">Reserved</th>
+                        <th />
+                    </tr>
+                </thead>
+                <tbody>
+                    {waiting.map(reservation => (
+                        <tr key={reservation.id}>
+                            <td>
+                                {reservation.bookTitle}
+                                <div className="text-xs opacity-60">
+                                    {reservation.studentName}
+                                    <span className="sm:hidden"> · reserved {formatDay(reservation.reservedAtUtc)}</span>
+                                </div>
+                            </td>
+                            <td className="hidden whitespace-nowrap sm:table-cell">{formatDay(reservation.reservedAtUtc)}</td>
+                            <td className="text-right">
+                                <button
+                                    className="btn btn-primary btn-sm"
+                                    disabled={collect.isPending || !reservationActions(reservation).canCollect}
+                                    onClick={() => {
+                                        setError(undefined);
+                                        collect.mutate(reservation.id, { onError: err => setError(getErrorMessage(err)) });
+                                    }}
+                                >
+                                    Hand over
+                                </button>
+                            </td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </QueueCard>
+    );
+}
+
+/** Reading-room requests no librarian has decided yet. Rejecting (with a reason) is on the room page. */
+export function RoomsToApprove() {
+    const reservations = useRoomReservations();
+    const approve = useApproveRoomReservation();
+    const [error, setError] = useState<string>();
+
+    // Oldest request first, as on the room page.
+    const pending = (reservations.data ?? [])
+        .filter(r => r.status === ReservationStatus.Pending)
+        .sort((a, b) => a.requestedAtUtc.localeCompare(b.requestedAtUtc));
+
+    return (
+        <QueueCard
+            title="Rooms to be approved"
+            description="Reading rooms students have asked for, waiting for a librarian."
+            count={reservations.data && pending.length}
+            badgeClass="badge-warning"
+            actions={
+                <Link to="/room-reservations" className="link text-sm">
+                    Review, reject or see all
+                </Link>
+            }
+            query={reservations}
+            empty={pending.length === 0}
+            emptyMessage="No rooms are waiting for approval."
+            actionError={error}
+        >
+            <table className="table table-sm">
+                <thead>
+                    <tr>
+                        <th>Room and student</th>
+                        <th className="hidden sm:table-cell">When</th>
+                        <th />
+                    </tr>
+                </thead>
+                <tbody>
+                    {pending.map(reservation => (
+                        <tr key={reservation.id}>
+                            <td>
+                                {reservation.roomName}
+                                <div className="text-xs opacity-60">
+                                    {reservation.userName}
+                                    <span className="block sm:hidden">{formatReservationTime(reservation.startUtc, reservation.endUtc)}</span>
+                                </div>
+                            </td>
+                            <td className="hidden sm:table-cell">{formatReservationTime(reservation.startUtc, reservation.endUtc)}</td>
+                            <td className="text-right">
+                                <button
+                                    className="btn btn-success btn-sm"
+                                    disabled={approve.isPending}
+                                    onClick={() => {
+                                        setError(undefined);
+                                        approve.mutate(reservation.id, { onError: err => setError(getErrorMessage(err)) });
+                                    }}
+                                >
+                                    Approve
+                                </button>
+                            </td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </QueueCard>
+    );
+}
 
 /** Returns students have asked for; approving one makes the book available again. */
 export function ReturnsToApprove() {
@@ -36,12 +164,8 @@ export function ReturnsToApprove() {
             query={reservations}
             empty={waiting.length === 0}
             emptyMessage="No returns are waiting for approval."
+            actionError={error}
         >
-            {error && (
-                <div role="alert" className="alert alert-error alert-soft mb-2">
-                    {error}
-                </div>
-            )}
             <table className="table table-sm">
                 <thead>
                     <tr>
