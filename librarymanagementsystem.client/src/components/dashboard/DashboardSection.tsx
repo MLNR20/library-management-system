@@ -3,7 +3,6 @@ import type { Category } from './categories.ts';
 
 // Whole class names, so Tailwind can see them.
 const MARKS = {
-    primary: 'bg-primary',
     warning: 'bg-warning',
     info: 'bg-info',
     accent: 'bg-accent',
