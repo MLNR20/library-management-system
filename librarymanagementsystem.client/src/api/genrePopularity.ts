@@ -10,10 +10,10 @@ export interface GenrePopularity {
 
 export const genrePopularityKey = ['genre-popularity'] as const;
 
-/** Genres ranked by how often their books are borrowed, most borrowed first. Staff only. */
-export function useGenrePopularity() {
+/** Genres ranked by how often their books are borrowed, most borrowed first; `days` counts only recent loans. Staff only. */
+export function useGenrePopularity(days?: number) {
     return useQuery({
-        queryKey: genrePopularityKey,
-        queryFn: async () => (await api.get<GenrePopularity[]>('/genres/popularity')).data,
+        queryKey: [...genrePopularityKey, days ?? 'all'],
+        queryFn: async () => (await api.get<GenrePopularity[]>('/genres/popularity', { params: { days } })).data,
     });
 }

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api.ts';
 import { createCrudHooks } from '../lib/crud.ts';
+import { bookingsKey } from './dashboard.ts';
 
 // Mirrors Dtos/Reservations in LibraryManagementSystem.Server.
 
@@ -144,6 +145,7 @@ export function useReservationMutation<TData, TVars>(fn: (vars: TVars) => Promis
             Promise.all([
                 queryClient.invalidateQueries({ queryKey: reservationsKey }),
                 queryClient.invalidateQueries({ queryKey: roomReservationsKey }),
+                queryClient.invalidateQueries({ queryKey: bookingsKey }),
             ]),
     });
 }

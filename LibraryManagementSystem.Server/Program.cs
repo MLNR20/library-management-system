@@ -21,6 +21,8 @@ using LibraryManagementSystem.Server.Services.Books;
 using LibraryManagementSystem.Server.Services.Books.Interfaces;
 using LibraryManagementSystem.Server.Services.Borrowings;
 using LibraryManagementSystem.Server.Services.Borrowings.Interfaces;
+using LibraryManagementSystem.Server.Services.Dashboard;
+using LibraryManagementSystem.Server.Services.Dashboard.Interfaces;
 using LibraryManagementSystem.Server.Services.Clock;
 using LibraryManagementSystem.Server.Services.Clock.Interfaces;
 using LibraryManagementSystem.Server.Services.Contacts;
@@ -248,6 +250,8 @@ try
         .ValidateOnStart();
     builder.Services.AddSignalR();
     builder.Services.AddScoped<IBorrowingService, BorrowingService>();
+    builder.Services.AddScoped<ILoanInsightsService, LoanInsightsService>();
+    builder.Services.AddScoped<IDashboardService, DashboardService>();
     builder.Services.AddScoped<IBookReservationService, BookReservationService>();
     builder.Services.AddSingleton<IBorrowingNotifier, SignalRBorrowingNotifier>();
     builder.Services.AddHostedService<OverdueBorrowingMonitor>();

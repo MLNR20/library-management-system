@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Page } from '../components/layout/Page.tsx';
 import { StatCard } from '../components/ui/Card.tsx';
 import { AuthorIcon, BookIcon, GenreIcon, LoanIcon } from '../components/ui/icons.tsx';
@@ -11,6 +11,10 @@ import { Link } from 'react-router';
 import { useApproveRoomReservation, useRoomReservations } from '../api/rooms.ts';
 import { formatReservationTime, ReservationStatus } from '../api/tables.ts';
 import { useGenrePopularity } from '../api/genrePopularity.ts';
+import { useDailyLoans } from '../api/loanInsights.ts';
+import { DueStatCards } from '../components/dashboard/DueStatCards.tsx';
+import { BookRankings } from '../components/dashboard/BookRankings.tsx';
+import { ExpiringSubscriptions, LoanFollowUp, ReturnsToApprove, TodaysBookings } from '../components/dashboard/StaffQueues.tsx';
 
 const tooltipStyle = {
     background: 'var(--color-base-100)',
@@ -24,15 +28,20 @@ interface ChartCardProps {
     empty: boolean;
     emptyMessage?: string;
     children: React.ReactNode;
+    /** A control shown beside the title. */
+    actions?: React.ReactNode;
     /** Height of the chart area. */
     chartClassName?: string;
 }
 
-function ChartCard({ title, description, empty, emptyMessage = 'Nothing to chart yet.', children, chartClassName = 'h-72' }: ChartCardProps) {
+function ChartCard({ title, actions, description, empty, emptyMessage = 'Nothing to chart yet.', children, chartClassName = 'h-72' }: ChartCardProps) {
     return (
         <div className="card card-border border-base-content/15 bg-base-100">
             <div className="card-body">
-                <h3 className="card-title text-base">{title}</h3>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="card-title text-base">{title}</h3>
+                    {actions}
+                </div>
                 {description && <p className="grow-0 text-sm opacity-70">{description}</p>}
                 {empty ? (
                     <p className="py-16 text-center text-sm opacity-60">{emptyMessage}</p>
@@ -44,14 +53,62 @@ function ChartCard({ title, description, empty, emptyMessage = 'Nothing to chart
     );
 }
 
+const shortDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+
+/** Books lent on each of the last 30 days. The server sends plain dates, read here as local midnight. */
+function LoansOverTime() {
+    const daily = useDailyLoans(30);
+    const points = (daily.data ?? []).map(day => ({ name: shortDay.format(new Date(`${day.date}T00:00`)), count: day.count }));
+    const total = points.reduce((sum, point) => sum + point.count, 0);
+
+    return (
+        <ChartCard
+            title="Loans over time"
+            description={`Books lent on each of the last 30 days${daily.data ? `: ${total} in all` : ''}.`}
+            empty={total === 0}
+            emptyMessage={
+                daily.isError
+                    ? `Could not load the loans: ${getErrorMessage(daily.error)}`
+                    : daily.isLoading
+                      ? 'Counting loans...'
+                      : 'No books were lent in the last 30 days.'
+            }
+        >
+            <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={points} margin={{ top: 8, right: 16, bottom: 8, left: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--color-base-300)" vertical={false} />
+                    <XAxis dataKey="name" minTickGap={24} tick={{ fill: 'currentColor', fontSize: 12 }} />
+                    <YAxis allowDecimals={false} width={32} tick={{ fill: 'currentColor', fontSize: 12 }} />
+                    <Tooltip contentStyle={tooltipStyle} />
+                    <Line type="linear" dataKey="count" name="Loans" stroke="var(--color-primary)" strokeWidth={2} dot={false} activeDot={{ r: 5 }} />
+                </LineChart>
+            </ResponsiveContainer>
+        </ChartCard>
+    );
+}
+
 /** The ten genres borrowed from most, counted by the server. */
 function PopularGenres() {
-    const popularity = useGenrePopularity();
+    const [days, setDays] = useState<number>();
+    const popularity = useGenrePopularity(days);
     const top = (popularity.data ?? []).slice(0, 10).map(genre => ({ name: genre.genreName, count: genre.borrowCount }));
 
     return (
         <ChartCard
             title="Popular genres"
+            actions={
+                <select
+                    className="select select-sm w-auto"
+                    aria-label="Period for popular genres"
+                    value={days ?? ''}
+                    onChange={event => setDays(event.target.value ? Number(event.target.value) : undefined)}
+                >
+                    <option value="">All time</option>
+                    <option value="30">Last 30 days</option>
+                    <option value="90">Last 90 days</option>
+                    <option value="365">Last year</option>
+                </select>
+            }
             description="Ranked by how many times their books have been borrowed."
             empty={top.length === 0}
             emptyMessage={
@@ -59,7 +116,9 @@ function PopularGenres() {
                     ? `Could not load the ranking: ${getErrorMessage(popularity.error)}`
                     : popularity.isLoading
                       ? 'Counting loans...'
-                      : 'No books have been borrowed yet.'
+                      : days
+                        ? 'No books were borrowed in this period.'
+                        : 'No books have been borrowed yet.'
             }
         >
             <ResponsiveContainer width="100%" height="100%">
@@ -199,18 +258,24 @@ function RoomsToApprove() {
                         <table className="table table-sm">
                             <thead>
                                 <tr>
-                                    <th>Room</th>
-                                    <th>Student</th>
-                                    <th>When</th>
+                                    <th>Room and student</th>
+                                    <th className="hidden sm:table-cell">When</th>
                                     <th />
                                 </tr>
                             </thead>
                             <tbody>
                                 {pending.map(reservation => (
                                     <tr key={reservation.id}>
-                                        <td>{reservation.roomName}</td>
-                                        <td>{reservation.userName}</td>
-                                        <td className="whitespace-nowrap">{formatReservationTime(reservation.startUtc, reservation.endUtc)}</td>
+                                        <td>
+                                            {reservation.roomName}
+                                            <div className="text-xs opacity-60">
+                                                {reservation.userName}
+                                                <span className="block sm:hidden">
+                                                    {formatReservationTime(reservation.startUtc, reservation.endUtc)}
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td className="hidden sm:table-cell">{formatReservationTime(reservation.startUtc, reservation.endUtc)}</td>
                                         <td className="text-right">
                                             <button
                                                 className="btn btn-success btn-sm"
@@ -262,11 +327,13 @@ export function DashboardPage() {
 
     return (
         <Page title="Dashboard" description="A quick look at the catalogue.">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 <StatCard label="Books" value={count(books)} hint="Titles in the catalogue" icon={<BookIcon />} />
-                <StatCard label="Borrowed" value={borrowed ?? '—'} hint="Currently on loan" icon={<LoanIcon />} />
                 <StatCard label="Authors" value={count(authors)} hint="Writers on record" icon={<AuthorIcon />} />
                 <StatCard label="Genres" value={count(genres)} hint="Subjects covered" icon={<GenreIcon />} />
+                {/* The second row is about loans. */}
+                <StatCard label="Borrowed" value={borrowed ?? '—'} hint="Currently on loan" icon={<LoanIcon />} />
+                <DueStatCards />
             </div>
 
             {/* Charts on the left, what is waiting on a librarian on the right. On phones the waiting work comes first. */}
@@ -274,10 +341,16 @@ export function DashboardPage() {
                 <div className="flex min-w-0 flex-col gap-4">
                     <BooksToHandOver />
                     <RoomsToApprove />
+                    <ReturnsToApprove />
+                    <LoanFollowUp />
+                    <TodaysBookings />
+                    <ExpiringSubscriptions />
                 </div>
 
                 <div className="flex min-w-0 flex-col gap-4 lg:order-first">
+                    <LoansOverTime />
                     <PopularGenres />
+                    <BookRankings />
 
                     {/* Bars run sideways so that every genre's name can be read. */}
                     <ChartCard title="Books by genre" empty={byGenre.length === 0} chartClassName="h-[28rem]">

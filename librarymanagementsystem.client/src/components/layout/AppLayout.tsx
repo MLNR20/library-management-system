@@ -24,7 +24,9 @@ import {
     ShieldIcon,
     SignOutIcon,
     UsersIcon,
+    WarningIcon,
 } from '../ui/icons.tsx';
+import { useDueCounts } from '../../api/loanInsights.ts';
 
 interface NavItem {
     to: string;
@@ -48,6 +50,7 @@ const navGroups: NavGroup[] = [
         items: [
             { to: '/', label: 'Dashboard', icon: <DashboardIcon className={iconClass} />, end: true },
             { to: '/sessions', label: 'My sessions', icon: <ShieldIcon className={iconClass} /> },
+            { to: '/due-loans', label: 'Due & overdue', icon: <WarningIcon className={iconClass} />, staffOnly: true },
             { to: '/time-cards', label: 'Time cards', icon: <ClockIcon className={iconClass} />, staffOnly: true },
         ],
     },
@@ -95,8 +98,29 @@ const adminGroup: NavGroup = {
     ],
 };
 
+/** How many loans are late (red) and how many are about to fall due (amber), beside the sidebar button. */
+function DueBadges({ overdue, dueSoon }: { overdue: number; dueSoon: number }) {
+    return (
+        <span className="ml-auto flex gap-1">
+            {overdue > 0 && (
+                <span className="badge badge-error badge-sm" title={`${overdue} overdue`}>
+                    {overdue}
+                    <span className="sr-only"> overdue</span>
+                </span>
+            )}
+            {dueSoon > 0 && (
+                <span className="badge badge-warning badge-sm" title={`${dueSoon} due soon`}>
+                    {dueSoon}
+                    <span className="sr-only"> due soon</span>
+                </span>
+            )}
+        </span>
+    );
+}
+
 export function AppLayout() {
     const { user, isAdmin, isStaff, logout } = useAuth();
+    const due = useDueCounts(isStaff).data;
     const groups = isAdmin ? [...navGroups, adminGroup] : navGroups;
     // Time cards, reservations and tables belong to librarians and administrators only.
     // A group with nothing left in it is dropped, so no heading stands on its own.
@@ -211,6 +235,7 @@ export function AppLayout() {
                                             >
                                                 {item.icon}
                                                 {item.label}
+                                                {item.to === '/due-loans' && due && <DueBadges overdue={due.overdue} dueSoon={due.dueSoon} />}
                                             </NavLink>
                                         </li>
                                     ))}
