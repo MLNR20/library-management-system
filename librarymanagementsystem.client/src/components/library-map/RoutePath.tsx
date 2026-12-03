@@ -1,5 +1,6 @@
 import { useFrame } from '@react-three/fiber';
-import { Html, Line } from '@react-three/drei';
+import { Line } from '@react-three/drei';
+import { SceneLabel } from './SceneLabel.tsx';
 import { useMemo, useRef } from 'react';
 import type { Mesh } from 'three';
 import type { Route } from './route.ts';
@@ -59,11 +60,11 @@ export function RoutePath({ route, index }: { route: Route; index: number }) {
                 </>
             )}
             {showEntrance && route.entrance && (
-                <Html position={route.entrance.position} center style={{ pointerEvents: 'none' }} distanceFactor={11}>
+                <SceneLabel position={route.entrance.position} center style={{ pointerEvents: 'none' }} distanceFactor={11}>
                     <div className="-translate-y-4 rounded bg-warning px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap text-warning-content">
                         Entrance
                     </div>
-                </Html>
+                </SceneLabel>
             )}
             {showDestination && (
                 <mesh ref={pulse} position={route.destination.position} raycast={() => null}>

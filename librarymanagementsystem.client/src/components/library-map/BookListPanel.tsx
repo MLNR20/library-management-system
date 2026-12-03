@@ -30,7 +30,8 @@ export function BookListPanel({ books, readOnly = false, search, onSearchChange 
     return (
         <aside
             {...{ [UNSHELVE_ZONE_ATTRIBUTE]: true }}
-            className={`flex min-h-0 flex-col gap-3 rounded-box border bg-base-100 p-3 transition-colors ${
+            // On phones the list is kept short, so it does not bury the 3D view under hundreds of books.
+            className={`flex min-h-0 flex-col gap-3 rounded-box border bg-base-100 p-3 transition-colors max-lg:h-80 ${
                 unshelveReady ? 'border-primary bg-primary/10' : 'border-base-300'
             }`}
             aria-label="Books"
@@ -43,6 +44,7 @@ export function BookListPanel({ books, readOnly = false, search, onSearchChange 
                         : unshelveReady
                           ? 'Release here to take the book off its row.'
                           : 'Drag a book onto a row of a shelf. Drag a shelved book to move it, or back here to unshelve it.'}
+                    {!readOnly && <span className="hidden pointer-coarse:inline"> By touch, drag a book by its coloured tab.</span>}
                 </p>
             </div>
 
@@ -79,14 +81,15 @@ export function BookListPanel({ books, readOnly = false, search, onSearchChange 
                                 beginDrag(book, null, event);
                             }}
                             className={`flex items-center gap-2 rounded-field border px-2 py-1.5 select-none ${
-                                readOnly ? 'cursor-pointer' : 'cursor-grab touch-none active:cursor-grabbing'
+                                readOnly ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'
                             } ${
                                 selectedBookId === book.id ? 'border-primary bg-primary/10' : 'border-base-300 hover:bg-base-200'
                             }`}
                             aria-label={readOnly ? `${book.title}. Show the way to it.` : `${book.title}. Drag onto a shelf row to shelve it.`}
                         >
+                            {/* By touch only this tab starts a drag, so that swiping anywhere else scrolls the list. */}
                             <span
-                                className="h-6 w-2 shrink-0 rounded-sm"
+                                className={`h-6 w-2 shrink-0 rounded-sm ${readOnly ? '' : 'touch-none pointer-coarse:h-9 pointer-coarse:w-5'}`}
                                 style={{ background: statusColors[book.status] }}
                                 title={bookStatusLabels[book.status]}
                             />

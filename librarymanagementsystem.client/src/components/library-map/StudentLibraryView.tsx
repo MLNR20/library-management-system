@@ -199,23 +199,26 @@ export function StudentLibraryView({ books, target, onClearSelection, walkReques
                     <p className="p-6 text-center text-sm opacity-70">The library has no floors yet.</p>
                 ) : (
                     <LibraryDragProvider onDrop={noDrop} readOnly>
-                        <LibraryCanvas
-                            floors={layouts}
-                            stacked={stacked}
-                            route={route}
-                            autoRotate={autoRotate}
-                            resetKey={resetKey}
-                            walk={
-                                walking && session && walkPath && target
-                                    ? {
-                                          path: walkPath,
-                                          state: session.state,
-                                          onProgress: setProgress,
-                                          bookId: target.kind === 'book' ? target.book.id : undefined,
-                                      }
-                                    : undefined
-                            }
-                        />
+                        {/* Keeps the scene's high z-index labels beneath the controls laid over it. */}
+                        <div className="relative z-0 h-full">
+                            <LibraryCanvas
+                                floors={layouts}
+                                stacked={stacked}
+                                route={route}
+                                autoRotate={autoRotate}
+                                resetKey={resetKey}
+                                walk={
+                                    walking && session && walkPath && target
+                                        ? {
+                                              path: walkPath,
+                                              state: session.state,
+                                              onProgress: setProgress,
+                                              bookId: target.kind === 'book' ? target.book.id : undefined,
+                                          }
+                                        : undefined
+                                }
+                            />
+                        </div>
                     </LibraryDragProvider>
                 )}
                 <p className="pointer-events-none absolute top-2 left-2 max-w-[80%] rounded bg-base-100/90 px-2 py-1 text-xs shadow">

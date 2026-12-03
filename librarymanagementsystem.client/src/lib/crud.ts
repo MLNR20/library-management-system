@@ -8,14 +8,20 @@ export interface CrudHooks<TDto, TRequest> {
     useRemove: () => ReturnType<typeof useMutation<void, Error, string>>;
 }
 
-/** Query + mutation hooks for a REST resource served at `/api/{resource}`. */
-export function createCrudHooks<TDto, TRequest>(resource: string): CrudHooks<TDto, TRequest> {
+/**
+ * Query + mutation hooks for a REST resource served at `/api/{resource}`.
+ * `compare` reorders the list for a resource whose order from the server reads wrongly.
+ */
+export function createCrudHooks<TDto, TRequest>(resource: string, compare?: (a: TDto, b: TDto) => number): CrudHooks<TDto, TRequest> {
     const listKey = [resource] as const;
+    // Kept out of the hook so that it is stable, and the sorted list is only rebuilt when the data changes.
+    const select = compare && ((items: TDto[]) => [...items].sort(compare));
 
     function useList() {
         return useQuery({
             queryKey: listKey,
             queryFn: async () => (await api.get<TDto[]>(`/${resource}`)).data,
+            select,
         });
     }
 

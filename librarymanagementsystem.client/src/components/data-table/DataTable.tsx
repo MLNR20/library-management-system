@@ -55,7 +55,7 @@ export function DataTable<TData extends RowData>({
                 {filters.map(filter => (
                     <select
                         key={filter.columnId}
-                        className="select sm:w-48"
+                        className="select w-full sm:w-48"
                         aria-label={filter.label}
                         value={(table.getColumn(filter.columnId)?.getFilterValue() as string | undefined) ?? ''}
                         onChange={e => table.getColumn(filter.columnId)?.setFilterValue(e.target.value || undefined)}
@@ -82,18 +82,20 @@ export function DataTable<TData extends RowData>({
             </div>
 
             {/* The calendars' border colour on the frame and on the row lines. */}
+            {/* On phones each row becomes a card of labelled lines, and the header turns into a row of sort buttons. */}
             <div className="overflow-x-auto rounded-box border border-base-content/15 bg-base-100">
-                <table className="table [&_tr]:border-base-content/15">
+                <table className="table max-sm:block [&_tr]:border-base-content/15">
                     {/* The same light gray as the calendars' weekday row. */}
-                    <thead className="bg-base-200">
+                    <thead className="bg-base-200 max-sm:block">
                         {table.getHeaderGroups().map(group => (
-                            <tr key={group.id}>
+                            <tr key={group.id} className="max-sm:flex max-sm:flex-wrap max-sm:gap-x-4 max-sm:gap-y-2 max-sm:px-3 max-sm:py-2">
                                 {group.headers.map(header => {
                                     const canSort = header.column.getCanSort();
                                     const sorted = header.column.getIsSorted();
                                     return (
                                         <th
                                             key={header.id}
+                                            className={canSort ? 'max-sm:p-0' : 'max-sm:hidden'}
                                             aria-sort={
                                                 sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined
                                             }
@@ -117,7 +119,7 @@ export function DataTable<TData extends RowData>({
                             </tr>
                         ))}
                     </thead>
-                    <tbody>
+                    <tbody className="max-sm:block max-sm:[&_td]:block max-sm:[&_tr]:block">
                         {isLoading ? (
                             Array.from({ length: Math.min(pagination.pageSize, 5) }, (_, i) => (
                                 <tr key={i} aria-hidden="true">
@@ -134,12 +136,22 @@ export function DataTable<TData extends RowData>({
                             </tr>
                         ) : (
                             table.getRowModel().rows.map(row => (
-                                <tr key={row.id} className="hover:bg-base-200">
-                                    {row.getAllCells().map(cell => (
-                                        <td key={cell.id}>
-                                            <table.FlexRender cell={cell} />
-                                        </td>
-                                    ))}
+                                <tr key={row.id} className="hover:bg-base-200 max-sm:py-2">
+                                    {row.getAllCells().map(cell => {
+                                        const header = cell.column.columnDef.header;
+                                        return (
+                                            <td
+                                                key={cell.id}
+                                                // Shown beside the value on phones, where there is no header above it.
+                                                data-label={typeof header === 'string' ? header : undefined}
+                                                className="max-sm:!flex max-sm:justify-between max-sm:gap-4 max-sm:px-3 max-sm:py-1 max-sm:before:shrink-0 max-sm:before:opacity-60 max-sm:before:content-[attr(data-label)]"
+                                            >
+                                                <div className="max-sm:ml-auto max-sm:min-w-0 max-sm:text-right">
+                                                    <table.FlexRender cell={cell} />
+                                                </div>
+                                            </td>
+                                        );
+                                    })}
                                 </tr>
                             ))
                         )}
