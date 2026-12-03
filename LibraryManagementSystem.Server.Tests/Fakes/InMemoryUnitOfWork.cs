@@ -62,5 +62,8 @@ namespace LibraryManagementSystem.Server.Tests.Fakes
 
         public Task ExecuteInTransactionAsync(Func<CancellationToken, Task> action, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException("Test transactions against SQL Server.");
+
+        public Task ExecuteSerializableAsync(Func<CancellationToken, Task> action, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException("Test transactions against SQL Server.");
     }
 }

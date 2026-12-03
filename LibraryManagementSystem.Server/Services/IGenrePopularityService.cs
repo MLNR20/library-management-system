@@ -5,6 +5,7 @@ namespace LibraryManagementSystem.Server.Services
     public interface IGenrePopularityService
     {
         // The most borrowed genre first; ties in name order. A genre nobody has borrowed from is left out.
-        Task<IReadOnlyList<GenrePopularityDto>> GetAsync(CancellationToken cancellationToken = default);
+        // With sinceUtc only loans opened since then count; without it, every loan.
+        Task<IReadOnlyList<GenrePopularityDto>> GetAsync(DateTime? sinceUtc = null, CancellationToken cancellationToken = default);
     }
 }

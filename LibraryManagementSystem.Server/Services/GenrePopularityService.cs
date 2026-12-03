@@ -8,11 +8,18 @@ namespace LibraryManagementSystem.Server.Services
     // Ranks genres by how many times their books have been borrowed. The database does the counting.
     public class GenrePopularityService(IUnitOfWork unitOfWork) : IGenrePopularityService
     {
-        public async Task<IReadOnlyList<GenrePopularityDto>> GetAsync(CancellationToken cancellationToken = default)
+        public async Task<IReadOnlyList<GenrePopularityDto>> GetAsync(
+            DateTime? sinceUtc = null, CancellationToken cancellationToken = default)
         {
-            var counts = await unitOfWork.Repository<Borrowing>().Query()
+            var loans = unitOfWork.Repository<Borrowing>().Query();
+            if (sinceUtc is { } since)
+            {
+                loans = loans.Where(loan => loan.BorrowedAtUtc >= since);
+            }
+
+            var counts = await loans
                 .GroupBy(loan => new { loan.Book.GenreId, loan.Book.Genre.Name })
-                .Select(loans => new { loans.Key.GenreId, loans.Key.Name, Count = loans.Count() })
+                .Select(group => new { group.Key.GenreId, group.Key.Name, Count = group.Count() })
                 .OrderByDescending(genre => genre.Count)
                 .ThenBy(genre => genre.Name)
                 .ToListAsync(cancellationToken);

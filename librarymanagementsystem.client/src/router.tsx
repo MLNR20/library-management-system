@@ -26,6 +26,7 @@ import { StudentBooksPage } from './pages/StudentBooksPage.tsx';
 import { StudentMyBooksPage } from './pages/StudentMyBooksPage.tsx';
 import { StudentLoanBalancePage } from './pages/StudentLoanBalancePage.tsx';
 import { BookReturnsPage } from './pages/BookReturnsPage.tsx';
+import { DueLoansPage } from './pages/DueLoansPage.tsx';
 import { StudentTablesPage } from './pages/StudentTablesPage.tsx';
 import { StudentRoomsPage } from './pages/StudentRoomsPage.tsx';
 import { SessionsPage } from './pages/SessionsPage.tsx';
@@ -88,6 +89,7 @@ export const router = createBrowserRouter([
                         children: [
                             { path: 'time-cards', element: <TimeCardsPage /> },
                             { path: 'book-returns', element: <BookReturnsPage /> },
+                            { path: 'due-loans', element: <DueLoansPage /> },
                             { path: 'reservations', element: <ReservationsPage /> },
                             { path: 'room-reservations', element: <RoomReservationsPage /> },
                             { path: 'room-calendar', element: <RoomCalendarPage /> },

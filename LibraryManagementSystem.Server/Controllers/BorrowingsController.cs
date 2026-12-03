@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using LibraryManagementSystem.Server.Dtos.Borrowings;
 using LibraryManagementSystem.Server.Models;
@@ -14,12 +15,34 @@ namespace LibraryManagementSystem.Server.Controllers
     [ApiController]
     [Authorize]
     [Route("api/borrowings")]
-    public class BorrowingsController(IBorrowingService borrowings, IBorrowingNotifier notifier) : ControllerBase
+    public class BorrowingsController(
+        IBorrowingService borrowings, IBorrowingNotifier notifier, ILoanInsightsService insights) : ControllerBase
     {
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<BorrowingDto>>> GetAll(
             [FromQuery] BorrowingFilter filter, [FromQuery] string? userId, CancellationToken cancellationToken) =>
             Ok(await borrowings.GetAsync(CurrentUserId(), IsStaff(), userId, filter, cancellationToken));
+
+        // For the staff dashboard: how many books were lent on each recent day, in the caller's own calendar.
+        [HttpGet("daily")]
+        [Authorize(Roles = AppRoles.Staff)]
+        public async Task<ActionResult<IReadOnlyList<DailyLoanCountDto>>> GetDaily(
+            CancellationToken cancellationToken,
+            [FromQuery, Range(1, 90)] int days = 30,
+            [FromQuery, Range(-840, 840)] int utcOffsetMinutes = 0) =>
+            Ok(await insights.GetDailyLoansAsync(DateTime.UtcNow, days, utcOffsetMinutes, cancellationToken));
+
+        // Loans that are overdue or about to be, for the staff to follow up.
+        [HttpGet("due")]
+        [Authorize(Roles = AppRoles.Staff)]
+        public async Task<ActionResult<DueLoansDto>> GetDue(CancellationToken cancellationToken) =>
+            Ok(await insights.GetDueLoansAsync(DateTime.UtcNow, cancellationToken));
+
+        // Only how many of each, for the cards and the sidebar.
+        [HttpGet("due/counts")]
+        [Authorize(Roles = AppRoles.Staff)]
+        public async Task<ActionResult<DueCountsDto>> GetDueCounts(CancellationToken cancellationToken) =>
+            Ok(await insights.GetDueCountsAsync(DateTime.UtcNow, cancellationToken));
 
         [HttpPost]
         public async Task<ActionResult<BorrowingDto>> Borrow(BorrowRequest request, CancellationToken cancellationToken)

@@ -190,6 +190,8 @@ try
         .ValidateOnStart();
     builder.Services.AddSignalR();
     builder.Services.AddScoped<IBorrowingService, BorrowingService>();
+    builder.Services.AddScoped<ILoanInsightsService, LoanInsightsService>();
+    builder.Services.AddScoped<IDashboardService, DashboardService>();
     builder.Services.AddScoped<IBookReservationService, BookReservationService>();
     builder.Services.AddSingleton<IBorrowingNotifier, SignalRBorrowingNotifier>();
     builder.Services.AddHostedService<OverdueBorrowingMonitor>();
