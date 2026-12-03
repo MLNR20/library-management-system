@@ -224,6 +224,7 @@ try
     builder.Services.AddSingleton<IBookExporter, PdfBookExporter>();
     builder.Services.AddSingleton<IBookExporterFactory, BookExporterFactory>();
     builder.Services.AddScoped<IGenreService, GenreService>();
+    builder.Services.AddScoped<IGenrePopularityService, GenrePopularityService>();
     builder.Services.AddScoped<IAuthorService, AuthorService>();
     builder.Services.AddScoped<ILanguageService, LanguageService>();
     builder.Services.AddScoped<IFloorService, FloorService>();
