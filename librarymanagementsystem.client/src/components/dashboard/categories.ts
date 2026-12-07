@@ -1,11 +1,11 @@
-/** A group of dashboard cards. `id` is also the anchor the jump labels point at. */
+/** A group of dashboard cards, shown as a heading or as a tab. */
 export interface Category {
     id: string;
     title: string;
     tone: 'warning' | 'info' | 'accent' | 'neutral';
 }
 
-/** The dashboard's categories: each labels a group of cards, and the long ones can be jumped to from the top. */
+/** The dashboard's categories. */
 export const categories = {
     attention: { id: 'attention', title: 'Needs your attention', tone: 'warning' },
     today: { id: 'today', title: 'Today and coming up', tone: 'info' },

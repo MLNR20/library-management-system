@@ -11,7 +11,8 @@ import { useDailyLoans } from '../api/loanInsights.ts';
 import { DueStatCards } from '../components/dashboard/DueStatCards.tsx';
 import { MostBorrowedBooks, NeverBorrowedBooks } from '../components/dashboard/BookRankings.tsx';
 import { categories } from '../components/dashboard/categories.ts';
-import { CategoryLinks, DashboardSection } from '../components/dashboard/DashboardSection.tsx';
+import { DashboardSection, DashboardTabs } from '../components/dashboard/DashboardSection.tsx';
+import { useAttentionCount } from '../components/dashboard/useAttentionCount.ts';
 import {
     BooksToHandOver,
     ExpiringSubscriptions,
@@ -93,8 +94,7 @@ function LoansOverTime() {
 }
 
 /** The ten genres borrowed from most, counted by the server. */
-function PopularGenres() {
-    const [days, setDays] = useState<number>();
+function PopularGenres({ days, onDaysChange }: { days?: number; onDaysChange: (days?: number) => void }) {
     const popularity = useGenrePopularity(days);
     const top = (popularity.data ?? []).slice(0, 10).map(genre => ({ name: genre.genreName, count: genre.borrowCount }));
 
@@ -106,7 +106,7 @@ function PopularGenres() {
                     className="select select-sm w-auto"
                     aria-label="Period for popular genres"
                     value={days ?? ''}
-                    onChange={event => setDays(event.target.value ? Number(event.target.value) : undefined)}
+                    onChange={event => onDaysChange(event.target.value ? Number(event.target.value) : undefined)}
                 >
                     <option value="">All time</option>
                     <option value="30">Last 30 days</option>
@@ -149,6 +149,8 @@ export function DashboardPage() {
     const books = bookHooks.useList().data;
     const authors = authorHooks.useList().data;
     const genres = genreHooks.useList().data;
+    const waiting = useAttentionCount();
+    const [genreDays, setGenreDays] = useState<number>();
 
     const count = (items: unknown[] | undefined) => items?.length ?? '—';
     const borrowed = books?.filter(b => b.status === BookStatus.Borrowed).length;
@@ -174,8 +176,6 @@ export function DashboardPage() {
     return (
         <Page title="Dashboard" description="What needs doing today, and how the library is doing.">
             <div className="flex flex-col gap-8">
-                <CategoryLinks to={[categories.attention, categories.today, categories.trends, categories.collection]} />
-
                 {/* The loan counts, then the catalogue's: a row each from tablets up, two to a row on phones. */}
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
                     <StatCard label="Borrowed" value={borrowed ?? '—'} hint="Currently on loan" icon={<LoanIcon />} />
@@ -185,70 +185,87 @@ export function DashboardPage() {
                     <StatCard label="Genres" value={count(genres)} hint="Subjects covered" icon={<GenreIcon />} />
                 </div>
 
-                {/* Charts on the left, what is waiting on a librarian on the right. On phones the waiting work comes first. */}
-                <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-2 lg:gap-4">
-                    <div className="flex min-w-0 flex-col gap-8">
-                        <DashboardSection category={categories.attention}>
-                            <BooksToHandOver />
-                            <RoomsToApprove />
-                            <ReturnsToApprove />
-                            <LoanFollowUp />
-                        </DashboardSection>
-                        <DashboardSection category={categories.today}>
-                            <TodaysBookings />
-                            <ExpiringSubscriptions />
-                        </DashboardSection>
+                <DashboardTabs
+                    tabs={[
+                        {
+                            category: categories.attention,
+                            badge: waiting,
+                            content: (
+                                <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+                                    <BooksToHandOver />
+                                    <RoomsToApprove />
+                                    <ReturnsToApprove />
+                                    <LoanFollowUp />
+                                </div>
+                            ),
+                        },
+                        {
+                            category: categories.trends,
+                            content: (
+                                <div className="flex flex-col gap-4">
+                                    <LoansOverTime />
+                                    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+                                        <PopularGenres days={genreDays} onDaysChange={setGenreDays} />
+                                        <MostBorrowedBooks />
+                                    </div>
+                                </div>
+                            ),
+                        },
+                        {
+                            category: categories.collection,
+                            content: (
+                                <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+                                    {/* Bars run sideways so that every genre's name can be read. */}
+                                    <ChartCard title="Books by genre" empty={byGenre.length === 0} chartClassName="h-[28rem]">
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <BarChart data={byGenre} layout="vertical" margin={{ top: 8, right: 16, bottom: 8, left: 8 }}>
+                                                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-base-300)" horizontal={false} />
+                                                <XAxis type="number" allowDecimals={false} tick={{ fill: 'currentColor', fontSize: 12 }} />
+                                                <YAxis type="category" dataKey="name" width={180} interval={0} tick={{ fill: 'currentColor', fontSize: 12 }} />
+                                                <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'var(--color-base-200)' }} />
+                                                <Bar dataKey="count" name="Books" fill="var(--color-primary)" radius={[0, 4, 4, 0]} />
+                                            </BarChart>
+                                        </ResponsiveContainer>
+                                    </ChartCard>
+
+                                    <ChartCard title="Books by status" empty={byStatus.length === 0}>
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <PieChart>
+                                                <Pie data={byStatus} dataKey="count" nameKey="name" innerRadius="55%" outerRadius="85%" paddingAngle={2}>
+                                                    {byStatus.map(entry => (
+                                                        <Cell key={entry.name} fill={entry.color} stroke="var(--color-base-100)" />
+                                                    ))}
+                                                </Pie>
+                                                <Tooltip contentStyle={tooltipStyle} />
+                                                <Legend />
+                                            </PieChart>
+                                        </ResponsiveContainer>
+                                    </ChartCard>
+
+                                    <ChartCard title="Books by floor" empty={byFloor.length === 0}>
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <BarChart data={byFloor} layout="vertical" margin={{ top: 8, right: 16, bottom: 8, left: 8 }}>
+                                                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-base-300)" horizontal={false} />
+                                                <XAxis type="number" allowDecimals={false} tick={{ fill: 'currentColor', fontSize: 12 }} />
+                                                <YAxis type="category" dataKey="name" width={100} tick={{ fill: 'currentColor', fontSize: 12 }} />
+                                                <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'var(--color-base-200)' }} />
+                                                <Bar dataKey="count" name="Books" fill="var(--color-secondary)" radius={[0, 4, 4, 0]} />
+                                            </BarChart>
+                                        </ResponsiveContainer>
+                                    </ChartCard>
+                                    <NeverBorrowedBooks />
+                                </div>
+                            ),
+                        },
+                    ]}
+                />
+
+                <DashboardSection category={categories.today}>
+                    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+                        <TodaysBookings />
+                        <ExpiringSubscriptions />
                     </div>
-
-                    <div className="flex min-w-0 flex-col gap-8 lg:order-first">
-                        <DashboardSection category={categories.trends}>
-                            <LoansOverTime />
-                            <PopularGenres />
-                            <MostBorrowedBooks />
-                        </DashboardSection>
-                        <DashboardSection category={categories.collection}>
-                            {/* Bars run sideways so that every genre's name can be read. */}
-                            <ChartCard title="Books by genre" empty={byGenre.length === 0} chartClassName="h-[28rem]">
-                                <ResponsiveContainer width="100%" height="100%">
-                                    <BarChart data={byGenre} layout="vertical" margin={{ top: 8, right: 16, bottom: 8, left: 8 }}>
-                                        <CartesianGrid strokeDasharray="3 3" stroke="var(--color-base-300)" horizontal={false} />
-                                        <XAxis type="number" allowDecimals={false} tick={{ fill: 'currentColor', fontSize: 12 }} />
-                                        <YAxis type="category" dataKey="name" width={180} interval={0} tick={{ fill: 'currentColor', fontSize: 12 }} />
-                                        <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'var(--color-base-200)' }} />
-                                        <Bar dataKey="count" name="Books" fill="var(--color-primary)" radius={[0, 4, 4, 0]} />
-                                    </BarChart>
-                                </ResponsiveContainer>
-                            </ChartCard>
-
-                            <ChartCard title="Books by status" empty={byStatus.length === 0}>
-                                <ResponsiveContainer width="100%" height="100%">
-                                    <PieChart>
-                                        <Pie data={byStatus} dataKey="count" nameKey="name" innerRadius="55%" outerRadius="85%" paddingAngle={2}>
-                                            {byStatus.map(entry => (
-                                                <Cell key={entry.name} fill={entry.color} stroke="var(--color-base-100)" />
-                                            ))}
-                                        </Pie>
-                                        <Tooltip contentStyle={tooltipStyle} />
-                                        <Legend />
-                                    </PieChart>
-                                </ResponsiveContainer>
-                            </ChartCard>
-
-                            <ChartCard title="Books by floor" empty={byFloor.length === 0}>
-                                <ResponsiveContainer width="100%" height="100%">
-                                    <BarChart data={byFloor} layout="vertical" margin={{ top: 8, right: 16, bottom: 8, left: 8 }}>
-                                        <CartesianGrid strokeDasharray="3 3" stroke="var(--color-base-300)" horizontal={false} />
-                                        <XAxis type="number" allowDecimals={false} tick={{ fill: 'currentColor', fontSize: 12 }} />
-                                        <YAxis type="category" dataKey="name" width={100} tick={{ fill: 'currentColor', fontSize: 12 }} />
-                                        <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'var(--color-base-200)' }} />
-                                        <Bar dataKey="count" name="Books" fill="var(--color-secondary)" radius={[0, 4, 4, 0]} />
-                                    </BarChart>
-                                </ResponsiveContainer>
-                            </ChartCard>
-                            <NeverBorrowedBooks />
-                        </DashboardSection>
-                    </div>
-                </div>
+                </DashboardSection>
             </div>
         </Page>
     );
