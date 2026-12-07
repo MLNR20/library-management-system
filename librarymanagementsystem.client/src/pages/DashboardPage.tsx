@@ -260,9 +260,7 @@ export function DashboardPage() {
                 />
 
                 <DashboardSection category={categories.today}>
-                    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-                        <TodaysBookings />
-                    </div>
+                    <TodaysBookings />
                 </DashboardSection>
             </div>
         </Page>
