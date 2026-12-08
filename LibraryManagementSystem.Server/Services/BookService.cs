@@ -10,8 +10,11 @@ namespace LibraryManagementSystem.Server.Services
     {
         public async Task<IReadOnlyList<BookDto>> GetAllAsync(CancellationToken cancellationToken = default)
         {
+            // One query per collection. Joined into one, SQL Server has to sort the wide result, and one that is short of
+            // memory holds such a query for 25 seconds before letting it run.
             var books = await WithRelations(unitOfWork.Books.Query())
                 .OrderBy(b => b.Title)
+                .AsSplitQuery()
                 .ToListAsync(cancellationToken);
 
             return books.Select(BookMapper.ToDto).ToList();
