@@ -31,6 +31,14 @@ namespace LibraryManagementSystem.Server.Data
         public DbSet<TableReservation> TableReservations => Set<TableReservation>();
         public DbSet<RoomReservation> RoomReservations => Set<RoomReservation>();
 
+        protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+        {
+            base.ConfigureConventions(configurationBuilder);
+
+            // Covers nullable times too.
+            configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+        }
+
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);

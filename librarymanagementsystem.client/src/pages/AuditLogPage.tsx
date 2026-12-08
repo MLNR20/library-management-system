@@ -9,6 +9,11 @@ import { getErrorMessage } from '../lib/api.ts';
 const pageSizeOptions = [10, 20, 50, 100];
 const columnCount = 6;
 
+/** The API returns UTC instants, with or without a "Z" depending on the database. */
+function parseUtc(value: string) {
+    return new Date(/(Z|[+-]\d\d:\d\d)$/.test(value) ? value : `${value}Z`);
+}
+
 export function AuditLogPage() {
     const [filters, setFilters] = useState<AuditLogFilters>(emptyAuditFilters);
     const logs = useAuditLogs(filters);
@@ -124,7 +129,7 @@ export function AuditLogPage() {
                                 ) : (
                                     logs.data?.items.map(log => (
                                         <tr key={log.id} className="hover:bg-base-200">
-                                            <td className="whitespace-nowrap">{new Date(log.timestampUtc + 'Z').toLocaleString()}</td>
+                                            <td className="whitespace-nowrap">{parseUtc(log.timestampUtc).toLocaleString()}</td>
                                             <td>{log.userName ?? <span className="opacity-40">System</span>}</td>
                                             <td>
                                                 <span className={`badge badge-soft badge-sm whitespace-nowrap ${log.success ? 'badge-success' : 'badge-error'}`}>
