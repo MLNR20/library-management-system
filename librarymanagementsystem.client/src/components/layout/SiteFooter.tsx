@@ -1,6 +1,14 @@
 import { Link } from 'react-router';
 import { useAuth } from '../../auth/useAuth.ts';
 
+// SAMPLE DETAILS: replace all four with the library's real ones before the site goes live.
+const visit = {
+    hours: ['Monday to Friday, 8:00 AM to 8:00 PM', 'Saturday, 9:00 AM to 5:00 PM', 'Sunday, closed'],
+    address: '123 Sample Street, Your City',
+    phone: '(000) 000 0000',
+    email: 'library@alexandria.example',
+};
+
 /** Public footer shared by the landing page and the legal pages: the primary colour, with the legal links always in reach. */
 export function SiteFooter() {
     const { user, isStaff } = useAuth();
@@ -8,12 +16,34 @@ export function SiteFooter() {
 
     return (
         <footer className="bg-primary text-primary-content">
-            <div className="mx-auto grid max-w-6xl gap-[2.2rem] px-4 py-20 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mx-auto grid max-w-6xl gap-[2.2rem] px-4 py-20 sm:grid-cols-2 lg:grid-cols-[1.3fr_1.7fr_1fr_1.1fr_1.2fr]">
                 <div>
                     <p className="font-brand text-2xl font-bold tracking-wide">Alexandria</p>
                     <p className="mt-[0.95rem] max-w-xs text-sm opacity-80">
                         Search the collection, borrow with confidence and find every book on the map.
                     </p>
+                </div>
+
+                <div>
+                    <h2 className="footer-title">Visit us</h2>
+                    <div className="mt-[0.7rem] flex flex-col gap-[0.7rem] text-sm">
+                        <p>
+                            {visit.hours.map(line => (
+                                <span key={line} className="block">
+                                    {line}
+                                </span>
+                            ))}
+                        </p>
+                        <address className="flex flex-col gap-[0.7rem] not-italic">
+                            <span>{visit.address}</span>
+                            <a href={`tel:${visit.phone.replace(/[^+\d]/g, '')}`} className="link link-hover">
+                                {visit.phone}
+                            </a>
+                            <a href={`mailto:${visit.email}`} className="link link-hover break-words">
+                                {visit.email}
+                            </a>
+                        </address>
+                    </div>
                 </div>
 
                 <nav aria-label="Explore">
