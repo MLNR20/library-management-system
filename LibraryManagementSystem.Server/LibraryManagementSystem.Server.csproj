@@ -14,6 +14,7 @@
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="12.2.0" />
     <PackageReference Include="HtmlSanitizer" Version="9.2.1039" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.14" />
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" Version="10.0.14" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.14" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.14" />
     <PackageReference Include="Microsoft.AspNetCore.SpaProxy">
@@ -35,7 +36,7 @@
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
   </ItemGroup>
 
-  <!-- The Dockerfile passes ExcludeSpaClient=true: the API image holds no client, which is built and hosted separately. -->
+  <!-- The Dockerfile passes ExcludeSpaClient=true: it builds the client in a stage of its own and copies it into wwwroot. -->
   <ItemGroup Condition="'$(ExcludeSpaClient)' != 'true'">
     <ProjectReference Include="..\librarymanagementsystem.client\librarymanagementsystem.client.esproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>

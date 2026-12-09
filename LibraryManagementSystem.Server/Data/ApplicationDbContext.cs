@@ -1,4 +1,5 @@
 using LibraryManagementSystem.Server.Models;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -6,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace LibraryManagementSystem.Server.Data
 {
     public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
-        : IdentityDbContext<ApplicationUser, IdentityRole, string>(options)
+        : IdentityDbContext<ApplicationUser, IdentityRole, string>(options), IDataProtectionKeyContext
     {
         // PostgreSQL compares text by exact characters. Columns with this collation ignore letter case, so "Fiction" and
         // "fiction" count as the same name and a unique index refuses the second one.
@@ -35,6 +36,8 @@ namespace LibraryManagementSystem.Server.Data
         public DbSet<StudyTable> StudyTables => Set<StudyTable>();
         public DbSet<TableReservation> TableReservations => Set<TableReservation>();
         public DbSet<RoomReservation> RoomReservations => Set<RoomReservation>();
+        // The keys that sign password-reset links (see Program.cs).
+        public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
         protected override void OnModelCreating(ModelBuilder builder)
         {

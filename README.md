@@ -120,7 +120,7 @@ requests for newer packages. The `sqlserver` branch has no workflow, because its
 
 ## Deployment
 
-The client can be hosted on Vercel and the API on Render, with PostgreSQL on Neon. See [DEPLOY.md](DEPLOY.md).
+One Render web service serves the website and the API, with PostgreSQL on Neon. See [DEPLOY.md](DEPLOY.md).
 
 ## Layout
 

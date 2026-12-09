@@ -53,6 +53,7 @@ using LibraryManagementSystem.Server.Services.Shelves;
 using LibraryManagementSystem.Server.Services.Shelves.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -203,6 +204,12 @@ try
     builder.Services.AddSingleton<EmailQueue>();
     builder.Services.AddSingleton<IEmailQueue>(services => services.GetRequiredService<EmailQueue>());
     builder.Services.AddHostedService(services => services.GetRequiredService<EmailQueue>());
+
+    // Password-reset links are signed with these keys. Kept in the database, they survive the restarts and redeploys
+    // that would otherwise throw them away along with the container.
+    builder.Services.AddDataProtection()
+        .SetApplicationName("LibraryManagementSystem")
+        .PersistKeysToDbContext<ApplicationDbContext>();
 
     // Forgot password: a one-time link by email.
     builder.Services.AddOptions<PasswordResetSettings>()
