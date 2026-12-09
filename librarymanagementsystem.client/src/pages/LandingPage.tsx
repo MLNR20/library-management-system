@@ -153,20 +153,6 @@ export function LandingPage() {
                     </section>
                 )}
 
-                {faqs.length > 0 && (
-                    <section id="faqs" className="scroll-mt-16 bg-base-200" aria-labelledby="faqs-heading">
-                        <div className="mx-auto max-w-6xl px-4 py-12">
-                            <h2 id="faqs-heading" className="flex items-center justify-center gap-2 text-2xl font-bold">
-                                <QuestionIcon className="h-6 w-6 text-primary" />
-                                Frequently asked questions
-                            </h2>
-                            <div className="mt-6">
-                                <FaqList faqs={faqs} />
-                            </div>
-                        </div>
-                    </section>
-                )}
-
                 <section id="features" className="scroll-mt-16" aria-labelledby="features-heading">
                     <div className="mx-auto grid max-w-6xl items-center gap-8 px-4 py-16 md:grid-cols-2 md:gap-12">
                         {/* The picture is public/students-studying.jpg. */}
@@ -202,7 +188,21 @@ export function LandingPage() {
                     </div>
                 </section>
 
-                <section id="how-it-works" className="scroll-mt-16 bg-base-200" aria-labelledby="steps-heading">
+                {faqs.length > 0 && (
+                    <section id="faqs" className="scroll-mt-16 bg-base-200" aria-labelledby="faqs-heading">
+                        <div className="mx-auto max-w-6xl px-4 py-12">
+                            <h2 id="faqs-heading" className="flex items-center justify-center gap-2 text-2xl font-bold">
+                                <QuestionIcon className="h-6 w-6 text-primary" />
+                                Frequently asked questions
+                            </h2>
+                            <div className="mt-6">
+                                <FaqList faqs={faqs} />
+                            </div>
+                        </div>
+                    </section>
+                )}
+
+                <section id="how-it-works" className="scroll-mt-16" aria-labelledby="steps-heading">
                     <div className="mx-auto max-w-6xl px-4 py-16">
                         <h2 id="steps-heading" className="text-center text-[1.775rem]/[1.2] font-bold">
                             From search to shelf in three steps
