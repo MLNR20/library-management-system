@@ -3,6 +3,8 @@ import { Link } from 'react-router';
 import { useAuth } from '../auth/useAuth.ts';
 import { useLatestAnnouncements } from '../api/publicAnnouncements.ts';
 import { useLatestNews, usePublicFaqs } from '../api/publicNews.ts';
+import { AlexandriaHistory } from '../components/layout/AlexandriaHistory.tsx';
+import { AnnouncementBar } from '../components/layout/AnnouncementBar.tsx';
 import { PhotoCredit } from '../components/layout/PhotoCredit.tsx';
 import { SiteFooter } from '../components/layout/SiteFooter.tsx';
 import { SiteNavbar } from '../components/layout/SiteNavbar.tsx';
@@ -12,12 +14,10 @@ import { RichText } from '../components/ui/RichText.tsx';
 import {
     AnnouncementIcon,
     BookIcon,
-    ClockIcon,
     LoanIcon,
-    MapIcon,
     NewsIcon,
     QuestionIcon,
-    ShieldIcon,
+    TableIcon,
 } from '../components/ui/icons.tsx';
 
 /** A 3x3 grid. One more than this is fetched so the page knows whether to offer "View more". */
@@ -32,33 +32,19 @@ interface Feature {
 const features: Feature[] = [
     {
         icon: <BookIcon className="h-7 w-7" />,
-        title: 'Search the catalogue',
-        text: 'Look up books by title, author or genre and see at a glance which copies are on the shelf.',
+        title: 'Find the books for you',
+        text: 'Search by title, author or genre, see whether a copy is on the shelf, then follow the map straight to it.',
     },
     {
-        icon: <MapIcon className="h-7 w-7" />,
-        title: 'Find it on the map',
-        text: 'Pick a book and follow the highlighted route through our 3D floor plan straight to its shelf.',
+        icon: <TableIcon className="h-7 w-7" />,
+        title: 'Rooms and learning spaces',
+        text: 'Reserve a table for yourself or your study group, or ask for a whole reading room for an event. A librarian approves each request.',
     },
     {
         icon: <LoanIcon className="h-7 w-7" />,
-        title: 'Borrow and return',
-        text: 'Check books out, keep track of due dates and see any overdue penalties before they surprise you.',
-    },
-    {
-        icon: <AnnouncementIcon className="h-7 w-7" />,
-        title: 'Stay in the loop',
-        text: 'New arrivals, events and closures are posted as announcements the moment the librarians publish them.',
-    },
-    {
-        icon: <ClockIcon className="h-7 w-7" />,
-        title: 'Librarian time cards',
-        text: 'Staff clock in and out with one click, and every shift is recorded for administrators to review.',
-    },
-    {
-        icon: <ShieldIcon className="h-7 w-7" />,
-        title: 'Roles and audit trail',
-        text: 'Readers, librarians and administrators each see only what they need, and every change is logged.',
+        title: 'Loan computation',
+        // The server's defaults (Borrowing in appsettings.json): change this text if those change.
+        text: 'A loan lasts 14 days. After the due date the charge is 1.00 for each day late, and a started day counts as a full one: 3 days late comes to 3.00.',
     },
 ];
 
@@ -117,8 +103,12 @@ export function LandingPage() {
                     <PhotoCredit />
                 </section>
 
+                <AnnouncementBar announcements={announcements} />
+
+                <AlexandriaHistory />
+
                 {announcements.length > 0 && (
-                    <section id="announcements" className="border-b border-base-300 bg-base-200" aria-labelledby="announcements-heading">
+                    <section id="announcements" className="scroll-mt-16 border-b border-base-300 bg-base-200" aria-labelledby="announcements-heading">
                         <div className="mx-auto max-w-6xl px-4 py-12">
                             <h2 id="announcements-heading" className="flex items-center justify-center gap-2 text-2xl font-bold">
                                 <AnnouncementIcon className="h-6 w-6 text-primary" />
@@ -177,27 +167,38 @@ export function LandingPage() {
                     </section>
                 )}
 
-                <section id="features" className="mx-auto max-w-6xl scroll-mt-16 px-4 py-16" aria-labelledby="features-heading">
-                    <div className="mx-auto max-w-2xl text-center">
-                        <h2 id="features-heading" className="text-3xl font-bold">
-                            Everything a library needs
-                        </h2>
-                        <p className="mt-2 opacity-70">
-                            One place for readers to find and borrow, and for staff to run the building.
-                        </p>
-                    </div>
-                    <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        {features.map(feature => (
-                            <div key={feature.title} className="card card-border bg-base-100 shadow-sm">
-                                <div className="card-body gap-3">
-                                    <div className="flex size-12 items-center justify-center rounded-box bg-primary/10 text-primary">
-                                        {feature.icon}
-                                    </div>
-                                    <h3 className="card-title">{feature.title}</h3>
-                                    <p className="text-sm opacity-75">{feature.text}</p>
-                                </div>
-                            </div>
-                        ))}
+                <section id="features" className="scroll-mt-16" aria-labelledby="features-heading">
+                    <div className="mx-auto grid max-w-6xl items-center gap-8 px-4 py-16 md:grid-cols-2 md:gap-12">
+                        {/* The picture is public/students-studying.jpg. */}
+                        <figure>
+                            <img
+                                src="/students-studying.jpg"
+                                alt="Students studying inside a library"
+                                width={1280}
+                                height={853}
+                                loading="lazy"
+                                className="aspect-[4/3] w-full rounded-box object-cover shadow-md"
+                            />
+                        </figure>
+                        <div>
+                            <h2 id="features-heading" className="text-3xl font-bold">
+                                Your place to read and study
+                            </h2>
+                            <p className="mt-2 text-lg opacity-70">Find what to read, then find somewhere to read it.</p>
+                            <ul className="mt-8 space-y-6">
+                                {features.map(feature => (
+                                    <li key={feature.title} className="flex gap-4">
+                                        <div className="flex size-12 shrink-0 items-center justify-center rounded-box bg-primary/10 text-primary">
+                                            {feature.icon}
+                                        </div>
+                                        <div>
+                                            <h3 className="text-lg font-bold">{feature.title}</h3>
+                                            <p className="mt-1 opacity-75">{feature.text}</p>
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
                     </div>
                 </section>
 

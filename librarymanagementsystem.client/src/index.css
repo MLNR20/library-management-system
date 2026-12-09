@@ -13,6 +13,24 @@
   background-position: center;
 }
 
+/* Each announcement in the hero's bar slides in from the side. */
+@keyframes announcement-in {
+  from {
+    opacity: 0;
+    transform: translateX(1.5rem);
+  }
+}
+
+.announcement-in {
+  animation: announcement-in 0.3s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .announcement-in {
+    animation: none;
+  }
+}
+
 /* Edge adds its own reveal button to password boxes; PasswordInput has one that works in every browser. */
 input[type="password"]::-ms-reveal { display: none; }
 
