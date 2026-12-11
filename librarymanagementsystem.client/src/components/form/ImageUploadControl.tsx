@@ -9,12 +9,22 @@ interface ImageUploadControlProps {
     /** Sends the file to the server and resolves with the name to store as the value. */
     upload: (file: File) => Promise<string>;
     urlFor: (value: string) => string;
+    previewClassName?: string;
     disabled?: boolean;
     describedBy?: string;
 }
 
 /** Picks an image, uploads it straight away and shows what was stored. The form only keeps the returned name. */
-export function ImageUploadControl({ id, value, onChange, upload, urlFor, disabled, describedBy }: ImageUploadControlProps) {
+export function ImageUploadControl({
+    id,
+    value,
+    onChange,
+    upload,
+    urlFor,
+    previewClassName = 'aspect-video w-full max-w-sm',
+    disabled,
+    describedBy,
+}: ImageUploadControlProps) {
     const input = useRef<HTMLInputElement>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string>();
@@ -40,7 +50,7 @@ export function ImageUploadControl({ id, value, onChange, upload, urlFor, disabl
                 <img
                     src={urlFor(value)}
                     alt="Cover preview"
-                    className="aspect-video w-full max-w-sm rounded-box border border-base-300 object-cover"
+                    className={`rounded-box border border-base-300 object-cover ${previewClassName}`}
                 />
             )}
             <div className="flex flex-wrap items-center gap-2">

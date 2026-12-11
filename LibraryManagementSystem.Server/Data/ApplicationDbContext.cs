@@ -57,7 +57,8 @@ namespace LibraryManagementSystem.Server.Data
 
             builder.Entity<Book>(book =>
             {
-                book.HasIndex(b => b.Isbn).IsUnique();
+                // Not unique: the library can own two copies of a title, each added as its own book with the same ISBN.
+                book.HasIndex(b => b.Isbn);
                 book.Property(b => b.Status).HasConversion<string>().HasMaxLength(20);
 
                 // A genre has many books; a genre cannot be deleted while books still use it.

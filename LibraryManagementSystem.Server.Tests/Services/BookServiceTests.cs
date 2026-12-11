@@ -28,8 +28,13 @@ namespace LibraryManagementSystem.Server.Tests.Services
             unitOfWork.Fake<Author>().Items.AddRange([herbert, homer]);
             unitOfWork.Fake<Language>().Items.Add(english);
             unitOfWork.Fake<Row>().Items.Add(row);
-            service = new BookService(unitOfWork);
+            service = new BookService(unitOfWork, images);
         }
+
+        private readonly FakeImageStore images = new();
+
+        private const string CoverA = "0123456789abcdef0123456789abcdef.png";
+        private const string CoverB = "fedcba9876543210fedcba9876543210.jpg";
 
         private List<Book> SavedBooks => unitOfWork.Fake<Book>().Items;
 
@@ -144,6 +149,62 @@ namespace LibraryManagementSystem.Server.Tests.Services
         {
             Assert.False(await service.DeleteAsync(Guid.NewGuid()));
             Assert.Equal(0, unitOfWork.Saves);
+        }
+
+        // ---- Covers ----
+
+        [Fact]
+        public async Task A_book_without_an_uploaded_cover_has_no_cover_url()
+        {
+            var created = await service.CreateAsync(Request());
+
+            Assert.Null(created.CoverUrl);
+        }
+
+        [Fact]
+        public async Task Create_with_an_uploaded_cover_returns_its_url()
+        {
+            images.Stored.Add(CoverA);
+
+            var created = await service.CreateAsync(Request() with { CoverFileName = CoverA, Edition = "2nd" });
+
+            Assert.Equal($"/api/news/images/{CoverA}", created.CoverUrl);
+            Assert.Equal("2nd", created.Edition);
+            Assert.Equal(CoverA, Assert.Single(SavedBooks).CoverFileName);
+        }
+
+        [Fact]
+        public async Task Create_with_a_cover_that_was_never_uploaded_saves_nothing()
+        {
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => service.CreateAsync(Request() with { CoverFileName = CoverA }));
+
+            Assert.Empty(SavedBooks);
+        }
+
+        [Fact]
+        public async Task Replacing_the_cover_deletes_the_old_file_and_removing_it_deletes_the_last()
+        {
+            images.Stored.UnionWith([CoverA, CoverB]);
+            var created = await service.CreateAsync(Request() with { CoverFileName = CoverA });
+
+            var replaced = await service.UpdateAsync(created.Id, Request() with { CoverFileName = CoverB });
+            Assert.Equal($"/api/news/images/{CoverB}", replaced!.CoverUrl);
+            Assert.Equal([CoverA], images.Deleted);
+
+            var removed = await service.UpdateAsync(created.Id, Request());
+            Assert.Null(removed!.CoverUrl);
+            Assert.Equal([CoverA, CoverB], images.Deleted);
+        }
+
+        [Fact]
+        public async Task Deleting_a_book_deletes_its_cover_file()
+        {
+            images.Stored.Add(CoverA);
+            var created = await service.CreateAsync(Request() with { CoverFileName = CoverA });
+
+            await service.DeleteAsync(created.Id);
+
+            Assert.Equal([CoverA], images.Deleted);
         }
     }
 }

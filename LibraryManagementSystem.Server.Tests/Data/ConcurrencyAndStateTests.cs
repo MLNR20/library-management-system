@@ -1,4 +1,4 @@
-using LibraryManagementSystem.Server.Data;
+﻿using LibraryManagementSystem.Server.Data;
 using LibraryManagementSystem.Server.Dtos.BookReservations;
 using LibraryManagementSystem.Server.Dtos.Books;
 using LibraryManagementSystem.Server.Dtos.Borrowings;
@@ -308,7 +308,7 @@ namespace LibraryManagementSystem.Server.Tests.Data
             }
 
             var request = new BookRequest("Dune", "9780441013593", null, 600, status, new DateOnly(2024, 1, 1), genre, [], [], []);
-            await UsingAsync(s => ActivatorUtilities.CreateInstance<BookService>(s).UpdateAsync(bookId, request));
+            await UsingAsync(s => ActivatorUtilities.CreateInstance<BookService>(s, new FakeImageStore()).UpdateAsync(bookId, request));
         }
 
         private async Task<uint> VersionAsync(Guid bookId)
@@ -329,7 +329,7 @@ namespace LibraryManagementSystem.Server.Tests.Data
             var request = new BookRequest(
                 title, "9780441013593", null, 600, BookStatus.Available, new DateOnly(2024, 1, 1), genre, authorIds, [], [], version);
 
-            return await UsingAsync(s => ActivatorUtilities.CreateInstance<BookService>(s).UpdateAsync(bookId, request));
+            return await UsingAsync(s => ActivatorUtilities.CreateInstance<BookService>(s, new FakeImageStore()).UpdateAsync(bookId, request));
         }
 
         private async Task<BookStatus> BookStatusAsync(Guid bookId)

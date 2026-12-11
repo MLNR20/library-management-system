@@ -62,6 +62,8 @@ namespace LibraryManagementSystem.Server.Validators
             RuleFor(x => x.AuthorIds).NotNull();
             RuleFor(x => x.LanguageIds).NotNull();
             RuleFor(x => x.RowIds).NotNull();
+            RuleFor(x => x.CoverFileName).Must(NewsImageStore.IsValidName).WithMessage("The cover image is not valid.")
+                .When(x => x.CoverFileName is not null);
         }
     }
 

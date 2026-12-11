@@ -19,5 +19,7 @@ namespace LibraryManagementSystem.Server.Dtos.Books
         IReadOnlyList<LanguageDto> Languages,
         IReadOnlyList<RowDto> Rows,
         // Changes with every save of the book; send it back with an update so a stale one is refused.
-        uint Version);
+        uint Version,
+        // Where the uploaded cover is served from; null when the book has none.
+        string? CoverUrl);
 }

@@ -33,6 +33,11 @@ namespace LibraryManagementSystem.Server.Models
         [Range(1, int.MaxValue)]
         public int Pages { get; set; }
 
+        // Name of an uploaded cover in the image store (the same store the news images use), or null when the book has
+        // none. The client draws a cover from the title, author and genre when this is null.
+        [StringLength(60)]
+        public string? CoverFileName { get; set; }
+
         // Read-only from outside: change it with TransitionTo (lending flow) or ChangeCondition (staff).
         public BookStatus Status { get; private set; } = BookStatus.Available;
 

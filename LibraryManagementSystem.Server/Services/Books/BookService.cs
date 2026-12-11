@@ -3,11 +3,12 @@ using LibraryManagementSystem.Server.Mapping;
 using LibraryManagementSystem.Server.Models;
 using LibraryManagementSystem.Server.Repositories;
 using LibraryManagementSystem.Server.Services.Books.Interfaces;
+using LibraryManagementSystem.Server.Services.News.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
 namespace LibraryManagementSystem.Server.Services.Books
 {
-    public class BookService(IUnitOfWork unitOfWork) : IBookService
+    public class BookService(IUnitOfWork unitOfWork, INewsImageStore images) : IBookService
     {
         public async Task<IReadOnlyList<BookDto>> GetAllAsync(CancellationToken cancellationToken = default)
         {
@@ -27,6 +28,8 @@ namespace LibraryManagementSystem.Server.Services.Books
 
         public async Task<BookDto> CreateAsync(BookRequest request, CancellationToken cancellationToken = default)
         {
+            EnsureCoverExists(request.CoverFileName);
+
             var book = BookMapper.ToEntity(request);
             book.ChangeCondition(request.Status);
             await ResolveRelationsAsync(book, request, cancellationToken);
@@ -54,6 +57,13 @@ namespace LibraryManagementSystem.Server.Services.Books
                 throw new DbUpdateConcurrencyException($"Book {id} changed since version {seen} was read.");
             }
 
+            // Keeping the same cover needs no check; a new one must exist.
+            if (request.CoverFileName != book.CoverFileName)
+            {
+                EnsureCoverExists(request.CoverFileName);
+            }
+
+            var previousCover = book.CoverFileName;
             BookMapper.Apply(request, book);
             var madeAvailable = request.Status == BookStatus.Available && book.Status != BookStatus.Available;
             book.ChangeCondition(request.Status, madeAvailable && await IsOutOrHeldAsync(id, cancellationToken));
@@ -61,6 +71,12 @@ namespace LibraryManagementSystem.Server.Services.Books
             // Writes the book's own row even when only its authors, languages or rows changed, so its version moves on.
             unitOfWork.Books.Update(book);
             await unitOfWork.SaveChangesAsync(cancellationToken);
+
+            // The old file is only removed once the book no longer points at it.
+            if (previousCover is not null && previousCover != book.CoverFileName)
+            {
+                images.Delete(previousCover);
+            }
 
             return BookMapper.ToDto(book);
         }
@@ -77,7 +93,21 @@ namespace LibraryManagementSystem.Server.Services.Books
             unitOfWork.Books.Remove(book);
             await unitOfWork.SaveChangesAsync(cancellationToken);
 
+            if (book.CoverFileName is not null)
+            {
+                images.Delete(book.CoverFileName);
+            }
+
             return true;
+        }
+
+        // Reported as a 400 by the controller (it answers KeyNotFoundException that way).
+        private void EnsureCoverExists(string? fileName)
+        {
+            if (fileName is not null && !images.Exists(fileName))
+            {
+                throw new KeyNotFoundException("The cover image was not found. Upload it again.");
+            }
         }
 
         // Whether a loan or reservation of the book is still open. Marking a book lost or damaged does not close either.

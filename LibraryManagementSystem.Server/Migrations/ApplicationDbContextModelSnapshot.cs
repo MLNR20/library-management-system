@@ -245,6 +245,10 @@ namespace LibraryManagementSystem.Server.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CoverFileName")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
                     b.Property<DateOnly>("DateAcquired")
                         .HasColumnType("date");
 
@@ -284,8 +288,7 @@ namespace LibraryManagementSystem.Server.Migrations
 
                     b.HasIndex("GenreId");
 
-                    b.HasIndex("Isbn")
-                        .IsUnique();
+                    b.HasIndex("Isbn");
 
                     b.ToTable("Books");
                 });
