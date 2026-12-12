@@ -1,0 +1,26 @@
+# Render Blueprint: one web service that serves the website and the API, from the Dockerfile. See DEPLOY.md.
+services:
+  - type: web
+    name: library-management-system
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: postgresql
+    # Deploy a push only once the GitHub checks (build and tests) have passed.
+    autoDeployTrigger: checksPass
+    healthCheckPath: /health/ready
+    envVars:
+      # "sync: false" values are typed into Render when the Blueprint is created, and are never stored here.
+      - key: ConnectionStrings__DefaultConnection
+        sync: false
+      - key: PasswordReset__ClientUrl
+        sync: false
+      - key: Jwt__SigningKey
+        generateValue: true
+      - key: Reminders__TimeZoneId
+        value: Asia/Manila
+      # Six hours, so the overdue check does not keep a free Neon database awake.
+      - key: Borrowing__PenaltyCheckSeconds
+        value: "21600"
+      - key: ReverseProxy__Hops
+        value: "1"

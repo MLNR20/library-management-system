@@ -1,5 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link } from 'react-router';
+import { BookCover } from '../components/books/BookCover.tsx';
 import { Page } from '../components/layout/Page.tsx';
 import { RichText } from '../components/ui/RichText.tsx';
 import type { FindTarget, WalkRequest } from '../components/library-map/StudentLibraryView.tsx';
@@ -312,13 +313,18 @@ function BookCard({ book, selected, onShowTheWay, onWalkThere, onReserve, reserv
             className={`card card-border h-full bg-base-100 ${selected ? 'border-primary ring-2 ring-primary/40' : 'border-base-content/15'}`}
         >
             <div className="card-body gap-2">
-                <div className="flex items-start justify-between gap-2">
-                    <h2 className="card-title text-base">{book.title}</h2>
-                    <span className={`badge shrink-0 ${statusBadge[book.status]}`}>{statusLabel[book.status]}</span>
+                <div className="flex items-start gap-3">
+                    <BookCover book={book} className="w-20" />
+                    <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                            <h2 className="card-title text-base">{book.title}</h2>
+                            <span className={`badge shrink-0 ${statusBadge[book.status]}`}>{statusLabel[book.status]}</span>
+                        </div>
+                        <p className="mt-1 text-sm opacity-70">
+                            {authors || 'Unknown author'} · {book.genreName}
+                        </p>
+                    </div>
                 </div>
-                <p className="text-sm opacity-70">
-                    {authors || 'Unknown author'} · {book.genreName}
-                </p>
 
                 <div className="mt-1 text-sm">
                     {book.status === BookStatus.Available && shelved ? (

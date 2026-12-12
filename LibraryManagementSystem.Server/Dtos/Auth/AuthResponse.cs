@@ -1,3 +1,5 @@
+using LibraryManagementSystem.Server.Services.Auth;
+
 namespace LibraryManagementSystem.Server.Dtos.Auth
 {
     public record UserDto(string Id, string UserName, string FirstName, string LastName, string Email);

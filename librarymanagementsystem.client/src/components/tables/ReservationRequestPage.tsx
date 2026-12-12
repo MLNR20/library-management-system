@@ -3,17 +3,27 @@ import type { FormEvent } from 'react';
 import { Page } from '../layout/Page.tsx';
 import { CellCalendar, dayKey } from '../ui/CellCalendar.tsx';
 import { Modal } from '../ui/Modal.tsx';
-import { findOverlap, MAX_RESERVATION_HOURS, ReservationStatus } from '../../api/tables.ts';
+import {
+    findOverlap,
+    MAX_ADVANCE_DAYS,
+    MAX_RESERVATION_HOURS,
+    MIN_RESERVATION_MINUTES,
+    ReservationStatus,
+} from '../../api/tables.ts';
 import { getErrorMessage } from '../../lib/api.ts';
 import { AvailabilityGrid } from './AvailabilityGrid.tsx';
 import type { AvailabilityRow, AvailabilitySlot } from './AvailabilityGrid.tsx';
 import { MyReservations } from './MyReservations.tsx';
 import type { ReservationItem } from './ReservationCard.tsx';
 
-const todayLocal = () => {
-    const now = new Date();
-    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+/** The local day `daysAhead` days from now, as yyyy-MM-dd. */
+const localDay = (daysAhead: number) => {
+    const day = new Date();
+    day.setDate(day.getDate() + daysAhead);
+    return new Date(day.getTime() - day.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
+
+const todayLocal = () => localDay(0);
 
 /** What a student asks for, whether a table or a whole room. */
 export interface ReservationBody {
@@ -104,6 +114,12 @@ export function ReservationRequestPage(props: Props) {
         if (start <= new Date()) return setError('The reservation must start in the future.');
         if ((end.getTime() - start.getTime()) / 3600000 > MAX_RESERVATION_HOURS) {
             return setError(`A reservation can last at most ${MAX_RESERVATION_HOURS} hours.`);
+        }
+        if ((end.getTime() - start.getTime()) / 60000 < MIN_RESERVATION_MINUTES) {
+            return setError(`A reservation must last at least ${MIN_RESERVATION_MINUTES} minutes.`);
+        }
+        if (start.getTime() - Date.now() > MAX_ADVANCE_DAYS * 86400000) {
+            return setError(`A reservation can start at most ${MAX_ADVANCE_DAYS} days ahead.`);
         }
 
         if (reserved) return setError(`That ${noun} is already reserved for part of that time. Pick a free slot in the availability view.`);
@@ -225,7 +241,15 @@ export function ReservationRequestPage(props: Props) {
 
                     <label className="form-control">
                         <span className="label-text mb-1">Date</span>
-                        <input type="date" className="input w-full" value={date} min={todayLocal()} onChange={e => setDate(e.target.value)} required />
+                        <input
+                            type="date"
+                            className="input w-full"
+                            value={date}
+                            min={todayLocal()}
+                            max={localDay(MAX_ADVANCE_DAYS)}
+                            onChange={e => setDate(e.target.value)}
+                            required
+                        />
                     </label>
 
                     <div className="grid grid-cols-2 gap-3">
@@ -251,7 +275,10 @@ export function ReservationRequestPage(props: Props) {
                         />
                     </label>
 
-                    <p className="text-xs opacity-60">Up to {MAX_RESERVATION_HOURS} hours per reservation.</p>
+                    <p className="text-xs opacity-60">
+                        {MIN_RESERVATION_MINUTES} minutes to {MAX_RESERVATION_HOURS} hours per reservation, up to {MAX_ADVANCE_DAYS} days
+                        ahead.
+                    </p>
 
                     {reserved && !error && (
                         <div role="alert" className="alert alert-error alert-soft">

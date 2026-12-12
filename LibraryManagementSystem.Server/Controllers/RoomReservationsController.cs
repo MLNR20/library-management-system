@@ -1,7 +1,7 @@
 using System.Security.Claims;
 using LibraryManagementSystem.Server.Dtos.Reservations;
 using LibraryManagementSystem.Server.Models;
-using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Services.Reservations.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -75,7 +75,8 @@ namespace LibraryManagementSystem.Server.Controllers
         public Task<ActionResult<RoomReservationDto>> Cancel(Guid id, CancellationToken cancellationToken) =>
             RunAsync(() => reservations.CancelAsync(id, CurrentUserId(), IsStaff(), cancellationToken));
 
-        // Maps the service's failures to HTTP: missing -> 404, broken rule -> 409, someone else's -> 403.
+        // Maps the service's failures to HTTP: missing -> 404, bad request -> 400, may not reserve or someone else's -> 403,
+        // anything else a rule forbids -> 409.
         private async Task<ActionResult<RoomReservationDto>> RunAsync(Func<Task<RoomReservationDto?>> action)
         {
             try
@@ -90,13 +91,20 @@ namespace LibraryManagementSystem.Server.Controllers
             }
             catch (ReservationException ex)
             {
-                return Problem(statusCode: StatusCodes.Status409Conflict, detail: ex.Message);
+                return Problem(statusCode: StatusFor(ex.Error), detail: ex.Message);
             }
             catch (UnauthorizedAccessException)
             {
                 return Forbid();
             }
         }
+
+        private static int StatusFor(ReservationError error) => error switch
+        {
+            ReservationError.Invalid => StatusCodes.Status400BadRequest,
+            ReservationError.NotAllowed => StatusCodes.Status403Forbidden,
+            _ => StatusCodes.Status409Conflict
+        };
 
         private bool IsStaff() => User.IsInRole(AppRoles.Administrator) || User.IsInRole(AppRoles.Librarian);
 

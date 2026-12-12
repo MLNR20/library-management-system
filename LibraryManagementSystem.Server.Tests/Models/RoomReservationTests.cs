@@ -219,9 +219,9 @@ namespace LibraryManagementSystem.Server.Tests.Models
             var room = Room();
             var reservation = Pending(room);
 
-            Assert.True(reservation.IsSameRequestAs(room.Id, Start, Start.AddHours(2)));
-            Assert.False(reservation.IsSameRequestAs(Guid.NewGuid(), Start, Start.AddHours(2)));
-            Assert.False(reservation.IsSameRequestAs(room.Id, Start.AddHours(1), Start.AddHours(2)));
+            Assert.True(reservation.IsSameRequestAs(room.Id, Start, Start.AddHours(2), "Society meeting"));
+            Assert.False(reservation.IsSameRequestAs(Guid.NewGuid(), Start, Start.AddHours(2), "Society meeting"));
+            Assert.False(reservation.IsSameRequestAs(room.Id, Start.AddHours(1), Start.AddHours(2), "Society meeting"));
         }
     }
 }

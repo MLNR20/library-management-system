@@ -49,11 +49,16 @@ async function doRefresh(): Promise<AuthSession | null> {
         return data;
     } catch (error) {
         if (axios.isAxiosError(error) && error.response) {
-            // Another tab may have refreshed first and stored the newer token; use that one instead of giving up.
-            const latest = loadSession();
-            if (latest && latest.refreshToken !== current.refreshToken) {
-                onSessionRefreshed?.(latest);
-                return latest;
+            // Another tab may have refreshed first and stored the newer token; use that one instead of giving up. When
+            // both asked at the same moment its answer can land just after this refusal, so wait a little for it.
+            for (let attempt = 0; attempt < 5; attempt += 1) {
+                const latest = loadSession();
+                if (!latest) return null;
+                if (latest.refreshToken !== current.refreshToken) {
+                    onSessionRefreshed?.(latest);
+                    return latest;
+                }
+                await new Promise(resolve => setTimeout(resolve, 400));
             }
             return null;
         }
@@ -97,6 +102,17 @@ api.interceptors.response.use(
 
 /** Turns an axios/ProblemDetails/validation error into a message that is safe to show. */
 export function getErrorMessage(error: unknown): string {
+    return describeError(error) + referenceOf(error);
+}
+
+/** " (reference <id>)" for a server error, so a user can quote the id the server logged; empty otherwise. */
+function referenceOf(error: unknown): string {
+    if (!axios.isAxiosError(error) || !error.response || error.response.status < 500) return '';
+    const id = error.response.headers?.['x-request-id'];
+    return typeof id === 'string' && id ? ` (reference ${id})` : '';
+}
+
+function describeError(error: unknown): string {
     if (axios.isAxiosError(error)) {
         const data = error.response?.data as
             | string

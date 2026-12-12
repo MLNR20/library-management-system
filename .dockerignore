@@ -1,6 +1,12 @@
-# Only the server goes into the image.
+# Only the server and the client go into the image.
 *
 !LibraryManagementSystem.Server/
+!librarymanagementsystem.client/
+
+# Both are built inside the image.
+**/node_modules/
+librarymanagementsystem.client/dist/
+LibraryManagementSystem.Server/wwwroot/
 
 **/bin/
 **/obj/

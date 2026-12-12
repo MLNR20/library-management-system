@@ -1,5 +1,5 @@
 using LibraryManagementSystem.Server.Dtos.News;
-using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Services.News.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;

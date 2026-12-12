@@ -1,46 +1,14 @@
 using LibraryManagementSystem.Server.Data;
 using LibraryManagementSystem.Server.Models;
 using LibraryManagementSystem.Server.Repositories;
-using LibraryManagementSystem.Server.Services;
-using Microsoft.EntityFrameworkCore;
+using LibraryManagementSystem.Server.Services.Genres;
 
 namespace LibraryManagementSystem.Server.Tests.Data
 {
-    // The grouping has to be one SQL Server can run, which the in-memory repository cannot show. Uses its own throwaway
-    // database, and skips without LMS_TEST_SQLSERVER (see BookConcurrencyTests).
-    public sealed class GenrePopularityDatabaseTests : IAsyncLifetime
+    // The grouping has to be one PostgreSQL can run, which the in-memory repository cannot show.
+    public sealed class GenrePopularityDatabaseTests : ThrowawayDatabaseTests
     {
-        private readonly string databaseName = $"LmsPopularity_{Guid.NewGuid():N}";
-        private readonly string? server = Environment.GetEnvironmentVariable(SqlServerFactAttribute.Variable);
-
-        private ApplicationDbContext NewContext() => new(
-            new DbContextOptionsBuilder<ApplicationDbContext>()
-                .UseSqlServer($"{server};Database={databaseName}")
-                .Options);
-
-        public async Task InitializeAsync()
-        {
-            if (string.IsNullOrWhiteSpace(server))
-            {
-                return;
-            }
-
-            await using var db = NewContext();
-            await db.Database.EnsureCreatedAsync();
-        }
-
-        public async Task DisposeAsync()
-        {
-            if (string.IsNullOrWhiteSpace(server))
-            {
-                return;
-            }
-
-            await using var db = NewContext();
-            await db.Database.EnsureDeletedAsync();
-        }
-
-        [SqlServerFact]
+        [PostgresFact]
         public async Task Borrows_are_counted_per_genre_by_the_database()
         {
             var now = DateTime.UtcNow;

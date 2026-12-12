@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Mail;
+using LibraryManagementSystem.Server.Services.Email.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.Extensions.Options;
 

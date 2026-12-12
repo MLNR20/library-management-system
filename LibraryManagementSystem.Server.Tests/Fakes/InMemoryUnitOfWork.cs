@@ -4,7 +4,7 @@ using LibraryManagementSystem.Server.Repositories;
 namespace LibraryManagementSystem.Server.Tests.Fakes
 {
     // IUnitOfWork over InMemoryRepository. It has no transactions on purpose: code that needs one is tested against
-    // a real database.
+    // PostgreSQL (see UnitOfWorkTransactionTests).
     public sealed class InMemoryUnitOfWork : IUnitOfWork
     {
         private readonly Dictionary<Type, IStagedChanges> repositories = [];
@@ -61,6 +61,9 @@ namespace LibraryManagementSystem.Server.Tests.Fakes
         }
 
         public Task ExecuteInTransactionAsync(Func<CancellationToken, Task> action, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException("Test transactions against SQL Server.");
+            throw new NotSupportedException("Test transactions against PostgreSQL.");
+
+        public Task ExecuteSerializableAsync(Func<CancellationToken, Task> action, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException("Test transactions against PostgreSQL.");
     }
 }

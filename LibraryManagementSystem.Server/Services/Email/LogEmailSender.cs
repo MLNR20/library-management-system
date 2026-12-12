@@ -1,3 +1,5 @@
+using LibraryManagementSystem.Server.Services.Email.Interfaces;
+
 namespace LibraryManagementSystem.Server.Services.Email
 {
     // Used while no SMTP server is configured.

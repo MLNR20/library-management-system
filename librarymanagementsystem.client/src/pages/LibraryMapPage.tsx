@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../auth/useAuth.ts';
-import { bookHooks, bookStatusLabels, floorHooks, rowHooks, sectionHooks, shelfHooks } from '../api/resources.ts';
+import { bookHooks, bookStatusLabels, coverFileName, floorHooks, rowHooks, sectionHooks, shelfHooks } from '../api/resources.ts';
+import { BookCover } from '../components/books/BookCover.tsx';
 import type { Book, BookRequest } from '../api/resources.ts';
 import { BookListPanel } from '../components/library-map/BookListPanel.tsx';
 import { DragGhost } from '../components/library-map/DragGhost.tsx';
@@ -32,6 +33,8 @@ function toBookRequest(book: Book, rowIds: string[]): BookRequest {
         authorIds: book.authors.map(a => a.id),
         languageIds: book.languages.map(l => l.id),
         rowIds,
+        version: book.version,
+        coverFileName: coverFileName(book),
     };
 }
 
@@ -254,6 +257,7 @@ function MapBody({ readOnly, books, layouts, rowLabels, saving, notice, onDismis
                         <div className="pointer-events-none absolute top-3 left-3 max-w-72 rounded-box bg-base-100/90 p-3 text-sm shadow max-sm:text-xs">
                             {infoBook ? (
                                 <>
+                                    <BookCover book={infoBook} className="mb-2 w-16 max-sm:hidden" />
                                     <div className="font-semibold">{infoBook.title}</div>
                                     <div className="opacity-70">
                                         {infoBook.authors.map(a => a.name).join(', ') || 'Unknown author'}

@@ -1,34 +1,37 @@
 using LibraryManagementSystem.Server.Data;
 using LibraryManagementSystem.Server.Models;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace LibraryManagementSystem.Server.Tests.Data
 {
-    // Runs the book's RowVersion check against a real SQL Server (the in-memory provider has no rowversion). Set
-    // LMS_TEST_SQLSERVER to a connection string for a server you can create databases on, with no database named, e.g.
-    //   Server=localhost\MSSQLSERVER2025;Trusted_Connection=True;TrustServerCertificate=True
-    // Each test class run creates its own throwaway database and drops it afterwards. Without the variable the tests skip.
-    public class SqlServerFactAttribute : FactAttribute
+    // Runs the book's RowVersion check against a real PostgreSQL (the in-memory provider has no xmin). Set
+    // LMS_TEST_POSTGRES to a connection string for a server you can create databases on, e.g.
+    //   Host=localhost;Username=postgres;Password=...
+    // Each test creates its own throwaway database and drops it afterwards; a database named in the string is not
+    // touched. Without the variable the tests skip.
+    public class PostgresFactAttribute : FactAttribute
     {
-        public const string Variable = "LMS_TEST_SQLSERVER";
+        public const string Variable = "LMS_TEST_POSTGRES";
 
-        public SqlServerFactAttribute()
+        public PostgresFactAttribute()
         {
             if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(Variable)))
             {
-                Skip = $"Set {Variable} to a SQL Server connection string to run this test.";
+                Skip = $"Set {Variable} to a PostgreSQL connection string to run this test.";
             }
         }
     }
 
     public sealed class BookConcurrencyTests : IAsyncLifetime
     {
-        private readonly string databaseName = $"LmsConcurrency_{Guid.NewGuid():N}";
-        private readonly string? server = Environment.GetEnvironmentVariable(SqlServerFactAttribute.Variable);
+        private readonly string databaseName = $"lms_concurrency_{Guid.NewGuid():N}";
+        private readonly string? server = Environment.GetEnvironmentVariable(PostgresFactAttribute.Variable);
 
         private ApplicationDbContext NewContext() => new(
             new DbContextOptionsBuilder<ApplicationDbContext>()
-                .UseSqlServer($"{server};Database={databaseName}")
+                // Always the throwaway name, whatever the variable says: DisposeAsync drops this database.
+                .UseNpgsql(new NpgsqlConnectionStringBuilder(server) { Database = databaseName }.ConnectionString)
                 .Options);
 
         public async Task InitializeAsync()
@@ -72,7 +75,7 @@ namespace LibraryManagementSystem.Server.Tests.Data
             return book.Id;
         }
 
-        [SqlServerFact]
+        [PostgresFact]
         public async Task The_database_gives_a_new_book_a_row_version()
         {
             var id = await SeedBookAsync();
@@ -80,10 +83,10 @@ namespace LibraryManagementSystem.Server.Tests.Data
             await using var db = NewContext();
             var book = await db.Books.SingleAsync(b => b.Id == id);
 
-            Assert.NotEmpty(book.RowVersion);
+            Assert.NotEqual(0u, book.RowVersion);
         }
 
-        [SqlServerFact]
+        [PostgresFact]
         public async Task Two_people_taking_the_last_copy_at_once_cannot_both_succeed()
         {
             var id = await SeedBookAsync();
@@ -106,7 +109,7 @@ namespace LibraryManagementSystem.Server.Tests.Data
             Assert.Equal(BookStatus.Borrowed, (await check.Books.SingleAsync(b => b.Id == id)).Status);
         }
 
-        [SqlServerFact]
+        [PostgresFact]
         public async Task A_stale_edit_does_not_overwrite_a_newer_change()
         {
             var id = await SeedBookAsync();
@@ -124,7 +127,7 @@ namespace LibraryManagementSystem.Server.Tests.Data
         }
 
         // Changes only the reservation row (the book is untouched), so this is the reservation's own token at work.
-        [SqlServerFact]
+        [PostgresFact]
         public async Task Two_people_deciding_the_same_reservation_at_once_cannot_both_succeed()
         {
             var bookId = await SeedBookAsync();
@@ -149,7 +152,7 @@ namespace LibraryManagementSystem.Server.Tests.Data
             await using var second = NewContext();
             var firstCopy = await first.BookReservations.SingleAsync(r => r.Id == reservationId);
             var secondCopy = await second.BookReservations.SingleAsync(r => r.Id == reservationId);
-            Assert.NotEmpty(firstCopy.RowVersion);
+            Assert.NotEqual(0u, firstCopy.RowVersion);
 
             firstCopy.MarkReturnRequested(DateTime.UtcNow);
             secondCopy.MarkReturnRequested(DateTime.UtcNow);
@@ -158,7 +161,21 @@ namespace LibraryManagementSystem.Server.Tests.Data
             await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => second.SaveChangesAsync());
         }
 
-        [SqlServerFact]
+        [PostgresFact]
+        public async Task A_name_that_differs_only_in_letter_case_is_refused()
+        {
+            await using var db = NewContext();
+            db.Genres.Add(new Genre { Id = Guid.NewGuid(), Name = "Poetry" });
+            await db.SaveChangesAsync();
+
+            db.Genres.Add(new Genre { Id = Guid.NewGuid(), Name = "POETRY" });
+            var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+
+            // The error the API turns into a 409 (UniqueConstraintExceptionHandler).
+            Assert.Equal(PostgresErrorCodes.UniqueViolation, Assert.IsType<PostgresException>(error.InnerException).SqlState);
+        }
+
+        [PostgresFact]
         public async Task A_save_that_follows_a_reload_succeeds()
         {
             var id = await SeedBookAsync();

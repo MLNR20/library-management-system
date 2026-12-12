@@ -1,18 +1,15 @@
 using Microsoft.AspNetCore.Diagnostics;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace LibraryManagementSystem.Server.Filters
 {
-    // Turns a SQL Server unique-index violation (duplicate ISBN, genre name, ...) into a 409 instead of a 500.
+    // Turns a PostgreSQL unique-index violation (duplicate ISBN, genre name, ...) into a 409 instead of a 500.
     public class UniqueConstraintExceptionHandler : IExceptionHandler
     {
-        private const int DuplicateKeyIndex = 2601;
-        private const int DuplicateKeyConstraint = 2627;
-
         public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
         {
-            if (exception is not DbUpdateException { InnerException: SqlException { Number: DuplicateKeyIndex or DuplicateKeyConstraint } })
+            if (exception is not DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } })
             {
                 return false;
             }

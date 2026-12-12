@@ -7,12 +7,16 @@ import { api } from '../lib/api.ts';
 export const NotificationKind = {
     DueSoon: 0,
     Overdue: 1,
+    SubscriptionExpiring: 2,
 } as const;
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
 
 export interface AppNotification {
     id: string;
-    borrowingId: string;
+    /** Set for loan reminders (DueSoon, Overdue). */
+    borrowingId: string | null;
+    /** Set for subscription warnings (SubscriptionExpiring). */
+    subscriptionId: string | null;
     kind: NotificationKind;
     message: string;
     createdAtUtc: string;

@@ -3,36 +3,97 @@ using System.Threading.RateLimiting;
 using FluentValidation;
 using LibraryManagementSystem.Server.Data;
 using LibraryManagementSystem.Server.Filters;
+using LibraryManagementSystem.Server.Health;
 using LibraryManagementSystem.Server.Hubs;
+using LibraryManagementSystem.Server.Logging;
 using LibraryManagementSystem.Server.Repositories;
-using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Services.Announcements;
+using LibraryManagementSystem.Server.Services.Announcements.Interfaces;
+using LibraryManagementSystem.Server.Services.Audit;
+using LibraryManagementSystem.Server.Services.Audit.Interfaces;
+using LibraryManagementSystem.Server.Services.Auth;
+using LibraryManagementSystem.Server.Services.Auth.Interfaces;
+using LibraryManagementSystem.Server.Services.Authors;
+using LibraryManagementSystem.Server.Services.Authors.Interfaces;
+using LibraryManagementSystem.Server.Services.BookReservations;
+using LibraryManagementSystem.Server.Services.BookReservations.Interfaces;
+using LibraryManagementSystem.Server.Services.Books;
+using LibraryManagementSystem.Server.Services.Books.Interfaces;
+using LibraryManagementSystem.Server.Services.Borrowings;
+using LibraryManagementSystem.Server.Services.Borrowings.Interfaces;
+using LibraryManagementSystem.Server.Services.Dashboard;
+using LibraryManagementSystem.Server.Services.Dashboard.Interfaces;
+using LibraryManagementSystem.Server.Services.Clock;
+using LibraryManagementSystem.Server.Services.Clock.Interfaces;
+using LibraryManagementSystem.Server.Services.Contacts;
+using LibraryManagementSystem.Server.Services.Contacts.Interfaces;
 using LibraryManagementSystem.Server.Services.Email;
+using LibraryManagementSystem.Server.Services.Email.Interfaces;
 using LibraryManagementSystem.Server.Services.Exports;
+using LibraryManagementSystem.Server.Services.Exports.Interfaces;
+using LibraryManagementSystem.Server.Services.Floors;
+using LibraryManagementSystem.Server.Services.Floors.Interfaces;
+using LibraryManagementSystem.Server.Services.Genres;
+using LibraryManagementSystem.Server.Services.Genres.Interfaces;
+using LibraryManagementSystem.Server.Services.Languages;
+using LibraryManagementSystem.Server.Services.Languages.Interfaces;
+using LibraryManagementSystem.Server.Services.News;
+using LibraryManagementSystem.Server.Services.News.Interfaces;
+using LibraryManagementSystem.Server.Services.Notifications;
+using LibraryManagementSystem.Server.Services.Notifications.Interfaces;
+using LibraryManagementSystem.Server.Services.Reservations;
+using LibraryManagementSystem.Server.Services.Reservations.Interfaces;
+using LibraryManagementSystem.Server.Services.Roles;
+using LibraryManagementSystem.Server.Services.Roles.Interfaces;
+using LibraryManagementSystem.Server.Services.Rows;
+using LibraryManagementSystem.Server.Services.Rows.Interfaces;
+using LibraryManagementSystem.Server.Services.Sections;
+using LibraryManagementSystem.Server.Services.Sections.Interfaces;
+using LibraryManagementSystem.Server.Services.Shelves;
+using LibraryManagementSystem.Server.Services.Shelves.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Serilog;
 
+// Before the host exists: JSON lines unless this is a development run (see ConsoleLogging).
 Log.Logger = new LoggerConfiguration()
-    .WriteTo.Console()
+    .WriteToConsole(json: !string.Equals(Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"), "Development", StringComparison.OrdinalIgnoreCase))
     .CreateBootstrapLogger();
 
 try
 {
+    // Local settings such as the database connection string; must run before the configuration is read.
+    DotEnvFile.Load(Path.Combine(Directory.GetCurrentDirectory(), ".env"));
+
     var builder = WebApplication.CreateBuilder(args);
 
     builder.Host.UseSerilog((context, services, configuration) => configuration
         .ReadFrom.Configuration(context.Configuration)
         .ReadFrom.Services(services)
-        .Enrich.FromLogContext());
+        .Enrich.FromLogContext()
+        .WriteToConsole(json: !context.HostingEnvironment.IsDevelopment()));
+
+    // Unexpected errors go to Sentry when Sentry:Dsn (or SENTRY_DSN) is set; with no address it does nothing. The filter
+    // drops the failures the API answers on purpose and strips query strings (see SentryFilter). No user details are sent.
+    builder.WebHost.UseSentry(options =>
+    {
+        options.SendDefaultPii = false;
+        options.Release ??= Environment.GetEnvironmentVariable("RENDER_GIT_COMMIT");
+        options.SetBeforeSend(SentryFilter.BeforeSend);
+    });
 
     // Add services to the container.
 
     builder.Services.AddControllers(options => options.Filters.Add<ValidationFilter>());
-    builder.Services.AddProblemDetails();
+    // Error bodies carry the request's id, so a user can quote it and it can be found in the logs.
+    builder.Services.AddProblemDetails(options =>
+        options.CustomizeProblemDetails = context => context.ProblemDetails.Extensions["requestId"] = context.HttpContext.TraceIdentifier);
+    builder.Services.AddApiHealthChecks();
     builder.Services.AddExceptionHandler<UniqueConstraintExceptionHandler>();
     builder.Services.AddExceptionHandler<ConflictExceptionHandler>();
     builder.Services.AddExceptionHandler<IdentityExceptionHandler>();
@@ -44,11 +105,13 @@ try
     builder.Services.AddSingleton<AuditSaveChangesInterceptor>();
     builder.Services.AddDbContext<ApplicationDbContext>((services, options) =>
         options
-            .UseSqlServer(
-                builder.Configuration.GetConnectionString("DefaultConnection")
-                    ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found."),
-                // A hosted database can drop a connection, or still be waking up (Azure SQL pauses when idle).
-                sqlServer => sqlServer.EnableRetryOnFailure())
+            .UseNpgsql(
+                // Accepts the postgresql:// address a hosted database shows, too.
+                PostgresConnectionString.Normalize(
+                    builder.Configuration.GetConnectionString("DefaultConnection")
+                        ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.")),
+                // A hosted database can drop a connection, or still be waking up (Neon pauses when idle).
+                npgsql => npgsql.EnableRetryOnFailure())
             .AddInterceptors(services.GetRequiredService<AuditSaveChangesInterceptor>()));
 
     builder.Services
@@ -144,6 +207,12 @@ try
     builder.Services.AddSingleton<IEmailQueue>(services => services.GetRequiredService<EmailQueue>());
     builder.Services.AddHostedService(services => services.GetRequiredService<EmailQueue>());
 
+    // Password-reset links are signed with these keys. Kept in the database, they survive the restarts and redeploys
+    // that would otherwise throw them away along with the container.
+    builder.Services.AddDataProtection()
+        .SetApplicationName("LibraryManagementSystem")
+        .PersistKeysToDbContext<ApplicationDbContext>();
+
     // Forgot password: a one-time link by email.
     builder.Services.AddOptions<PasswordResetSettings>()
         .BindConfiguration(PasswordResetSettings.SectionName)
@@ -190,6 +259,8 @@ try
         .ValidateOnStart();
     builder.Services.AddSignalR();
     builder.Services.AddScoped<IBorrowingService, BorrowingService>();
+    builder.Services.AddScoped<ILoanInsightsService, LoanInsightsService>();
+    builder.Services.AddScoped<IDashboardService, DashboardService>();
     builder.Services.AddScoped<IBookReservationService, BookReservationService>();
     builder.Services.AddSingleton<IBorrowingNotifier, SignalRBorrowingNotifier>();
     builder.Services.AddHostedService<OverdueBorrowingMonitor>();
@@ -281,9 +352,11 @@ try
         });
     }
 
+    app.UseMiddleware<RequestIdMiddleware>();
+
     app.UseExceptionHandler();
 
-    app.UseSerilogRequestLogging();
+    app.UseSerilogRequestLogging(options => options.GetLevel = ConsoleLogging.RequestLevel);
 
     app.UseDefaultFiles();
     app.MapStaticAssets();
@@ -302,6 +375,7 @@ try
     app.UseAuthorization();
 
     app.MapControllers();
+    app.MapApiHealthChecks();
     app.MapHub<BorrowingHub>(BorrowingHub.Path);
 
     app.MapFallbackToFile("/index.html");

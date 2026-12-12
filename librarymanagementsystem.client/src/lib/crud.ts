@@ -29,8 +29,9 @@ export function createCrudHooks<TDto, TRequest>(resource: string, compare?: (a: 
         const queryClient = useQueryClient();
         return useMutation<TResult, Error, TVars>({
             mutationFn: fn,
-            // Genres/authors feed the book list (names), so refresh everything that may show them.
-            onSuccess: () => queryClient.invalidateQueries(),
+            // Genres/authors feed the book list (names), so refresh everything that may show them. After a failure too:
+            // a change refused because someone else got there first means what is on screen is out of date.
+            onSettled: () => queryClient.invalidateQueries(),
         });
     }
 

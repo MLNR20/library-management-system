@@ -45,7 +45,13 @@ export type FormField<TValues extends FieldValues> =
     /** Formatted text (bold, lists, links); the value is HTML. */
     | (BaseField<TValues> & { type: 'richText' })
     /** Uploads a picture on selection; the value is the name `upload` returns ('' for none). */
-    | (BaseField<TValues> & { type: 'image'; upload: (file: File) => Promise<string>; urlFor: (value: string) => string })
+    | (BaseField<TValues> & {
+          type: 'image';
+          upload: (file: File) => Promise<string>;
+          urlFor: (value: string) => string;
+          /** Shape and size of the preview; a wide banner when left out. */
+          previewClassName?: string;
+      })
     | (BaseField<TValues> & { type: 'select' | 'radio'; options: FieldOption[] })
     /** Multiple checkboxes bound to a string[] value. */
     | (BaseField<TValues> & { type: 'checkboxGroup'; options: FieldOption[] })
@@ -203,6 +209,7 @@ function FieldControl<TValues extends FieldValues>({
                             onChange={onChange}
                             upload={field.upload}
                             urlFor={field.urlFor}
+                            previewClassName={field.previewClassName}
                             disabled={field.disabled}
                             describedBy={describedBy}
                         />

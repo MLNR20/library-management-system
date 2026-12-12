@@ -1,4 +1,21 @@
-# The API only, for Render. The React client is built and served by Vercel (see DEPLOY.md).
+# One image for Render: the API, with the built React app in its wwwroot (see DEPLOY.md).
+FROM node:22-slim AS client
+WORKDIR /client
+
+# Install first, so a code change does not download the packages again.
+COPY librarymanagementsystem.client/package.json librarymanagementsystem.client/package-lock.json ./
+RUN npm ci
+
+COPY librarymanagementsystem.client/ ./
+
+# Google sign-in settings, read when the app is built. Render passes the service's environment variables in as build
+# arguments. All four end up in the browser, so none of them is a secret. Leave them unset to go without Google sign-in.
+ARG VITE_FIREBASE_API_KEY
+ARG VITE_FIREBASE_AUTH_DOMAIN
+ARG VITE_FIREBASE_PROJECT_ID
+ARG VITE_FIREBASE_APP_ID
+RUN npm run build
+
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
@@ -7,6 +24,8 @@ COPY LibraryManagementSystem.Server/LibraryManagementSystem.Server.csproj Librar
 RUN dotnet restore LibraryManagementSystem.Server/LibraryManagementSystem.Server.csproj -p:ExcludeSpaClient=true
 
 COPY LibraryManagementSystem.Server/ LibraryManagementSystem.Server/
+# Before publishing, not after: only the files in wwwroot at publish time are served.
+COPY --from=client /client/dist/ LibraryManagementSystem.Server/wwwroot/
 RUN dotnet publish LibraryManagementSystem.Server/LibraryManagementSystem.Server.csproj \
     -c Release -o /app/publish --no-restore -p:ExcludeSpaClient=true -p:UseAppHost=false
 

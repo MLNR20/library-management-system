@@ -4,7 +4,9 @@ import { CrudPage } from '../components/crud/CrudPage.tsx';
 import { createDataTableColumnHelper } from '../components/data-table/tableConfig.ts';
 import type { DataTableFilter } from '../components/data-table/tableConfig.ts';
 import type { FormField } from '../components/form/FormBuilder.tsx';
-import { authorHooks, bookHooks, bookStatusLabels, genreHooks, languageHooks, rowHooks, rowLabel } from '../api/resources.ts';
+import { authorHooks, bookHooks, bookStatusLabels, coverFileName, genreHooks, languageHooks, rowHooks, rowLabel } from '../api/resources.ts';
+import { newsImageUrl, uploadNewsImage } from '../api/publicNews.ts';
+import { BookCover } from '../components/books/BookCover.tsx';
 import { BookStatus } from '../api/resources.ts';
 import type { Book } from '../api/resources.ts';
 
@@ -19,7 +21,15 @@ const statusBadge: Record<string, string> = {
 
 const helper = createDataTableColumnHelper<Book>();
 const columns = helper.columns([
-    helper.accessor('title', { header: 'Title' }),
+    helper.accessor('title', {
+        header: 'Title',
+        cell: info => (
+            <span className="flex items-center gap-3">
+                <BookCover book={info.row.original} className="w-8" />
+                {info.getValue()}
+            </span>
+        ),
+    }),
     helper.accessor(book => book.authors.map(a => a.name).join(', '), { id: 'authors', header: 'Authors' }),
     helper.accessor('genreName', { header: 'Genre', filterFn: 'equalsString' }),
     helper.accessor('isbn', { header: 'ISBN', cell: info => <span className="whitespace-nowrap">{info.getValue()}</span> }),
@@ -59,6 +69,8 @@ const bookSchema = z.object({
     authorIds: z.array(z.string()).min(1, 'Select at least one author'),
     languageIds: z.array(z.string()),
     rowIds: z.array(z.string()),
+    // The name the upload returned; empty means no uploaded cover.
+    coverFileName: z.string(),
 });
 type BookFormInput = z.input<typeof bookSchema>;
 
@@ -71,6 +83,17 @@ export function BooksPage() {
     const fields = useMemo<FormField<BookFormInput>[]>(
         () => [
             { name: 'title', label: 'Title', type: 'text', span: 2 },
+            {
+                name: 'coverFileName',
+                label: 'Cover image',
+                type: 'image',
+                // Covers share the news image store; its upload is staff-only and checks the file really is a picture.
+                upload: uploadNewsImage,
+                urlFor: newsImageUrl,
+                previewClassName: 'aspect-[2/3] w-32',
+                description: 'Optional. JPG, PNG, GIF or WebP, up to 5 MB. Without one, a cover is drawn from the title.',
+                span: 2,
+            },
             { name: 'isbn', label: 'ISBN', type: 'text', placeholder: '978-3-16-148410-0' },
             { name: 'edition', label: 'Edition', type: 'text', placeholder: 'e.g. 2nd' },
             { name: 'pages', label: 'Pages', type: 'number', min: 1 },
@@ -103,7 +126,7 @@ export function BooksPage() {
             searchPlaceholder="Search title, author, genre, ISBN..."
             schema={bookSchema}
             fields={fields}
-            newDefaults={{ title: '', isbn: '', edition: '', status: '0', dateAcquired: '', genreId: '', authorIds: [], languageIds: [], rowIds: [] }}
+            newDefaults={{ coverFileName: '', title: '', isbn: '', edition: '', status: '0', dateAcquired: '', genreId: '', authorIds: [], languageIds: [], rowIds: [] }}
             toFormValues={book => ({
                 title: book.title,
                 isbn: book.isbn,
@@ -115,8 +138,11 @@ export function BooksPage() {
                 authorIds: book.authors.map(a => a.id),
                 languageIds: book.languages.map(l => l.id),
                 rowIds: book.rows.map(r => r.id),
+                coverFileName: coverFileName(book) ?? '',
             })}
-            toRequest={values => ({
+            toRequest={(values, edited) => ({
+                // The version the form was filled from, so the server refuses to overwrite a newer one.
+                version: edited?.version,
                 title: values.title,
                 isbn: values.isbn,
                 edition: values.edition || null,
@@ -127,6 +153,7 @@ export function BooksPage() {
                 authorIds: values.authorIds,
                 languageIds: values.languageIds,
                 rowIds: values.rowIds,
+                coverFileName: values.coverFileName || null,
             })}
             itemLabel={book => book.title}
         />

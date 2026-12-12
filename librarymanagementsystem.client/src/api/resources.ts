@@ -148,8 +148,19 @@ export interface Book {
     authors: Author[];
     languages: Language[];
     rows: Row[];
+    /** Changes with every save of the book. */
+    version: number;
+    /** Where the uploaded cover is served from; null when the book has none and one is drawn instead. */
+    coverUrl: string | null;
 }
+/** The stored name of a book's uploaded cover, to send back when saving it; null when there is none. */
+export const coverFileName = (book: Book) => book.coverUrl?.split('/').pop() ?? null;
+
 export interface BookRequest {
+    /** The name the cover upload returned. Leaving it null removes any uploaded cover. */
+    coverFileName: string | null;
+    /** For an update: the version of the book as it was read, so that a stale edit is refused. */
+    version?: number;
     title: string;
     isbn: string;
     edition: string | null;

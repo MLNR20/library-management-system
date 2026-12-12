@@ -1,7 +1,8 @@
 using System.Security.Claims;
 using LibraryManagementSystem.Server.Dtos.BookReservations;
 using LibraryManagementSystem.Server.Models;
-using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Services.BookReservations.Interfaces;
+using LibraryManagementSystem.Server.Services.Borrowings.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;

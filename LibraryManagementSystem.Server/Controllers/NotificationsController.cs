@@ -1,6 +1,6 @@
 using System.Security.Claims;
 using LibraryManagementSystem.Server.Dtos.Notifications;
-using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Services.Notifications.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 

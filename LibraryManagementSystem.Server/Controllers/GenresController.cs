@@ -1,5 +1,6 @@
+using System.ComponentModel.DataAnnotations;
 using LibraryManagementSystem.Server.Dtos.Genres;
-using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Services.Genres.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -19,8 +20,9 @@ namespace LibraryManagementSystem.Server.Controllers
         // For the staff dashboard: genres ranked by how often their books are borrowed.
         [Authorize(Roles = AppRoles.Staff)]
         [HttpGet("popularity")]
-        public async Task<ActionResult<IReadOnlyList<GenrePopularityDto>>> GetPopularity(CancellationToken cancellationToken) =>
-            Ok(await popularity.GetAsync(cancellationToken));
+        public async Task<ActionResult<IReadOnlyList<GenrePopularityDto>>> GetPopularity(
+            CancellationToken cancellationToken, [FromQuery, Range(1, 3650)] int? days = null) =>
+            Ok(await popularity.GetAsync(days is { } recent ? DateTime.UtcNow.AddDays(-recent) : null, cancellationToken));
 
         [HttpGet("{id:guid}")]
         public async Task<ActionResult<GenreDto>> GetById(Guid id, CancellationToken cancellationToken)

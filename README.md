@@ -1,5 +1,7 @@
 # Alexandria: Library Management System
 
+[![CI](https://github.com/MLNR20/library-management-system/actions/workflows/ci.yml/badge.svg?branch=postgresql)](https://github.com/MLNR20/library-management-system/actions/workflows/ci.yml)
+
 A web app for running a library: readers search the catalogue, find books on an interactive 3D map, reserve and borrow
 them, and book study tables and rooms. Staff manage the collection, the building and the people.
 
@@ -11,6 +13,8 @@ them, and book study tables and rooms. Staff manage the collection, the building
 - Find books, tables and rooms on a 3D map of the library
 - Request study tables and rooms
 - Announcements, news and due-date reminders
+- A subscription, started at sign-up for one month, with a warning before it runs out (30 days by default). Without an
+  active subscription a reader cannot reserve a book, a table or a room
 - Sign in with a password or with Google, reset a forgotten password, and sign out other devices
 
 **Staff** (librarians and administrators)
@@ -26,28 +30,32 @@ them, and book study tables and rooms. Staff manage the collection, the building
 
 Overdue penalties update live. Only accounts with the **Student** or **Visitor** role can borrow books.
 
+The API answers `/health/live` and `/health/ready` (the second checks the database), logs JSON lines outside development,
+and can report unexpected errors to Sentry. See [DEPLOY.md](DEPLOY.md).
+
 ## Built with
 
 | Part | Technology |
 | --- | --- |
 | API | ASP.NET Core (.NET 10), Entity Framework Core, ASP.NET Identity, JWT, SignalR, Serilog |
-| Database | SQL Server |
+| Database | PostgreSQL (the `sqlserver` branch uses SQL Server) |
 | Client | React 19, TypeScript, Vite, Tailwind CSS with daisyUI, TanStack Query, React Three Fiber |
 | Tests | xUnit |
 
 ## Run it locally
 
-You need the .NET 10 SDK, Node.js 22, SQL Server, and the Entity Framework tool
-(`dotnet tool install --global dotnet-ef`). Run these from the repository folder.
+You need the .NET 10 SDK, Node.js 22, a PostgreSQL database (a free [Neon](https://neon.com) one works), and the
+Entity Framework tool (`dotnet tool install --global dotnet-ef`). Run these from the repository folder.
 
-1. In `LibraryManagementSystem.Server/appsettings.Development.json`, point `DefaultConnection` at your SQL Server.
+1. Copy `LibraryManagementSystem.Server/.env.example` to `.env` in the same folder, and put your database's connection
+   string in it. Git ignores `.env`.
 2. Set a signing key for sign-in tokens, any random text of at least 32 characters:
 
 ```powershell
 dotnet user-secrets set "Jwt:SigningKey" "REPLACE-WITH-AT-LEAST-32-RANDOM-CHARACTERS" --project LibraryManagementSystem.Server
 ```
 
-3. Create the database:
+3. Create the tables:
 
 ```powershell
 dotnet ef database update --project LibraryManagementSystem.Server
@@ -97,14 +105,22 @@ Stop the API first, then:
 dotnet test LibraryManagementSystem.Server.Tests
 ```
 
-The database concurrency tests are skipped unless `LMS_TEST_SQLSERVER` holds a SQL Server connection string without a
-database name.
+The database tests are skipped unless `LMS_TEST_POSTGRES` holds a PostgreSQL connection string for a user that may
+create databases. Each test makes a temporary database and drops it afterwards.
 
 For the client, `npm run build` type-checks and builds, and `npm run lint` lints.
 
+### Continuous integration
+
+[GitHub Actions](.github/workflows/ci.yml) runs on every push to `postgresql` and on every pull request. The server job
+starts a PostgreSQL 17 service, builds, runs every test (including the database ones, and fails if any are skipped),
+and checks that no model change is missing a migration. The client job runs `npm ci`, `npm run lint` and
+`npm run build`. Both also list known vulnerable packages without failing the run. Dependabot opens weekly pull
+requests for newer packages. The `sqlserver` branch has no workflow, because its tests need a SQL Server.
+
 ## Deployment
 
-The client can be hosted on Vercel and the API on Render, with SQL Server elsewhere. See [DEPLOY.md](DEPLOY.md).
+One Render web service serves the website and the API, with PostgreSQL on Neon. See [DEPLOY.md](DEPLOY.md).
 
 ## Layout
 

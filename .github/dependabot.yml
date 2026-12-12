@@ -1,0 +1,27 @@
+# Weekly pull requests for newer packages and actions, so CI shows whether each one still builds and passes.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directories:
+      - /LibraryManagementSystem.Server
+      - /LibraryManagementSystem.Server.Tests
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /librarymanagementsystem.client
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

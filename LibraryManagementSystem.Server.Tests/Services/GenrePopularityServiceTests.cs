@@ -1,5 +1,5 @@
 using LibraryManagementSystem.Server.Models;
-using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Services.Genres;
 using LibraryManagementSystem.Server.Tests.Fakes;
 
 namespace LibraryManagementSystem.Server.Tests.Services
@@ -59,6 +59,19 @@ namespace LibraryManagementSystem.Server.Tests.Services
             Lend(BookIn(Named("Biography")), 1);
 
             Assert.Equal(["Biography", "Science"], (await service.GetAsync()).Select(g => g.GenreName));
+        }
+
+        [Fact]
+        public async Task A_period_counts_only_the_loans_opened_in_it()
+        {
+            var since = new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc);
+            var book = BookIn(Named("Fiction"));
+            // These two carry no date, so they are from long before.
+            Lend(book, 2);
+            unitOfWork.Fake<Borrowing>().Items.Add(
+                new Borrowing { Id = Guid.NewGuid(), Book = book, BookId = book.Id, BorrowedAtUtc = since.AddDays(1) });
+
+            Assert.Equal(1, Assert.Single(await service.GetAsync(since)).BorrowCount);
         }
 
         [Fact]

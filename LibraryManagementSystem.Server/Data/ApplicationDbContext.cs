@@ -1,4 +1,5 @@
 using LibraryManagementSystem.Server.Models;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -6,8 +7,12 @@ using Microsoft.EntityFrameworkCore;
 namespace LibraryManagementSystem.Server.Data
 {
     public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
-        : IdentityDbContext<ApplicationUser, IdentityRole, string>(options)
+        : IdentityDbContext<ApplicationUser, IdentityRole, string>(options), IDataProtectionKeyContext
     {
+        // PostgreSQL compares text by exact characters. Columns with this collation ignore letter case, so "Fiction" and
+        // "fiction" count as the same name and a unique index refuses the second one.
+        private const string IgnoreCase = "ignore_case";
+
         public DbSet<Book> Books => Set<Book>();
         public DbSet<Genre> Genres => Set<Genre>();
         public DbSet<Author> Authors => Set<Author>();
@@ -27,17 +32,33 @@ namespace LibraryManagementSystem.Server.Data
         public DbSet<Contact> Contacts => Set<Contact>();
         public DbSet<Notification> Notifications => Set<Notification>();
         public DbSet<UserSession> UserSessions => Set<UserSession>();
+        public DbSet<Subscription> Subscriptions => Set<Subscription>();
         public DbSet<StudyTable> StudyTables => Set<StudyTable>();
         public DbSet<TableReservation> TableReservations => Set<TableReservation>();
         public DbSet<RoomReservation> RoomReservations => Set<RoomReservation>();
+        // The keys that sign password-reset links (see Program.cs).
+        public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
 
+            builder.HasCollation(IgnoreCase, locale: "und-u-ks-level2", provider: "icu", deterministic: false);
+
+            builder.Entity<Book>().Property(b => b.Isbn).UseCollation(IgnoreCase);
+            builder.Entity<Genre>().Property(g => g.Name).UseCollation(IgnoreCase);
+            builder.Entity<Language>().Property(l => l.Name).UseCollation(IgnoreCase);
+            builder.Entity<Floor>().Property(f => f.Name).UseCollation(IgnoreCase);
+            builder.Entity<Shelf>().Property(s => s.Name).UseCollation(IgnoreCase);
+            builder.Entity<Row>().Property(r => r.Name).UseCollation(IgnoreCase);
+            builder.Entity<Section>().Property(s => s.Name).UseCollation(IgnoreCase);
+            builder.Entity<StudyTable>().Property(t => t.Name).UseCollation(IgnoreCase);
+            builder.Entity<Contact>().Property(c => c.Email).UseCollation(IgnoreCase);
+
             builder.Entity<Book>(book =>
             {
-                book.HasIndex(b => b.Isbn).IsUnique();
+                // Not unique: the library can own two copies of a title, each added as its own book with the same ISBN.
+                book.HasIndex(b => b.Isbn);
                 book.Property(b => b.Status).HasConversion<string>().HasMaxLength(20);
 
                 // A genre has many books; a genre cannot be deleted while books still use it.
@@ -59,7 +80,7 @@ namespace LibraryManagementSystem.Server.Data
             {
                 shelf.HasIndex(s => new { s.FloorId, s.Name }).IsUnique();
                 shelf.Property(s => s.Rotation).HasDefaultValue(Shelf.RotationQuarter);
-                shelf.ToTable(t => t.HasCheckConstraint("CK_Shelves_Rotation", "[Rotation] IN (90, 180)"));
+                shelf.ToTable(t => t.HasCheckConstraint("CK_Shelves_Rotation", "\"Rotation\" IN (90, 180)"));
                 shelf.HasOne(s => s.Floor)
                     .WithMany(f => f.Shelves)
                     .HasForeignKey(s => s.FloorId)
@@ -86,7 +107,7 @@ namespace LibraryManagementSystem.Server.Data
                     .OnDelete(DeleteBehavior.Restrict);
             });
 
-            // A section points at a floor and a shelf; Restrict avoids multiple cascade paths in SQL Server.
+            // A section points at a floor and a shelf; neither can be deleted while a section uses it.
             builder.Entity<Floor>(floor => floor.Property(f => f.Wings).HasDefaultValue(4));
 
             builder.Entity<Section>(section =>
@@ -118,7 +139,7 @@ namespace LibraryManagementSystem.Server.Data
             builder.Entity<Borrowing>(borrowing =>
             {
                 borrowing.Property(b => b.PenaltyAmount).HasPrecision(18, 2);
-                borrowing.HasIndex(b => b.BookId).IsUnique().HasFilter("[ReturnedAtUtc] IS NULL").HasDatabaseName("IX_Borrowings_BookId_Open");
+                borrowing.HasIndex(b => b.BookId).IsUnique().HasFilter("\"ReturnedAtUtc\" IS NULL").HasDatabaseName("IX_Borrowings_BookId_Open");
                 borrowing.HasIndex(b => new { b.UserId, b.ReturnedAtUtc });
                 borrowing.HasIndex(b => b.DueAtUtc);
                 borrowing.HasOne(b => b.Book).WithMany().HasForeignKey(b => b.BookId).OnDelete(DeleteBehavior.Restrict);
@@ -131,7 +152,7 @@ namespace LibraryManagementSystem.Server.Data
             {
                 reservation.Property(r => r.Status).HasConversion<string>().HasMaxLength(20);
                 reservation.HasIndex(r => r.BookId).IsUnique()
-                    .HasFilter("[Status] IN ('Reserved', 'Borrowed', 'ReturnRequested')").HasDatabaseName("IX_BookReservations_BookId_Open");
+                    .HasFilter("\"Status\" IN ('Reserved', 'Borrowed', 'ReturnRequested')").HasDatabaseName("IX_BookReservations_BookId_Open");
                 reservation.HasIndex(r => new { r.StudentId, r.ReservedAtUtc });
                 reservation.HasIndex(r => r.Status);
                 reservation.HasIndex(r => r.BorrowingId);
@@ -140,15 +161,19 @@ namespace LibraryManagementSystem.Server.Data
                 reservation.HasOne(r => r.Borrowing).WithMany().HasForeignKey(r => r.BorrowingId).OnDelete(DeleteBehavior.Restrict);
             });
 
-            // One reminder per loan, kind and day, so the reminder job can safely run more than once a day. Notifications
-            // go with their user or loan. Restrict on the loan side avoids multiple cascade paths in SQL Server.
+            // One reminder per loan, kind and day (and one warning per subscription and expiry day), so the reminder job can
+            // safely run more than once a day. A row has a loan or a subscription, never both, so the unique indexes
+            // ignore the null side. Notifications go with their user and with their subscription; a loan that has
+            // notifications cannot be deleted.
             builder.Entity<Notification>(notification =>
             {
-                notification.Property(n => n.Kind).HasConversion<string>().HasMaxLength(20);
+                notification.Property(n => n.Kind).HasConversion<string>().HasMaxLength(30);
                 notification.HasIndex(n => new { n.BorrowingId, n.Kind, n.Day }).IsUnique();
+                notification.HasIndex(n => new { n.SubscriptionId, n.Kind, n.Day }).IsUnique();
                 notification.HasIndex(n => new { n.UserId, n.CreatedAtUtc });
                 notification.HasOne(n => n.User).WithMany().HasForeignKey(n => n.UserId).OnDelete(DeleteBehavior.Cascade);
                 notification.HasOne(n => n.Borrowing).WithMany().HasForeignKey(n => n.BorrowingId).OnDelete(DeleteBehavior.Restrict);
+                notification.HasOne(n => n.Subscription).WithMany().HasForeignKey(n => n.SubscriptionId).OnDelete(DeleteBehavior.Cascade);
             });
 
             // One row per sign-in; removing a user removes their sessions. Looked up by id, listed per user.
@@ -156,6 +181,14 @@ namespace LibraryManagementSystem.Server.Data
             {
                 session.HasIndex(s => new { s.UserId, s.LastSeenAtUtc });
                 session.HasOne(s => s.User).WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // One subscription per user account, one account per subscription: the relationship is one-to-one, which makes
+            // UserId a unique foreign key. Removing a user removes their subscription.
+            builder.Entity<Subscription>(subscription =>
+            {
+                subscription.Property(s => s.Status).HasConversion<string>().HasMaxLength(20);
+                subscription.HasOne(s => s.User).WithOne(u => u.Subscription).HasForeignKey<Subscription>(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
             });
 
             // StudyTable 1-* TableReservation. Reservations are history: a table or user that has them cannot be deleted.
@@ -172,7 +205,7 @@ namespace LibraryManagementSystem.Server.Data
                 reservation.HasIndex(r => new { r.TableId, r.StartUtc });
                 reservation.HasIndex(r => new { r.UserId, r.StartUtc });
                 reservation.HasIndex(r => r.Status);
-                reservation.HasIndex(r => new { r.UserId, r.IdempotencyKey }).IsUnique().HasFilter("[IdempotencyKey] IS NOT NULL");
+                reservation.HasIndex(r => new { r.UserId, r.IdempotencyKey }).IsUnique().HasFilter("\"IdempotencyKey\" IS NOT NULL");
                 reservation.HasOne(r => r.Table).WithMany(t => t.Reservations).HasForeignKey(r => r.TableId).OnDelete(DeleteBehavior.Restrict);
                 reservation.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Restrict);
             });
@@ -184,7 +217,7 @@ namespace LibraryManagementSystem.Server.Data
                 reservation.HasIndex(r => new { r.SectionId, r.StartUtc });
                 reservation.HasIndex(r => new { r.UserId, r.StartUtc });
                 reservation.HasIndex(r => r.Status);
-                reservation.HasIndex(r => new { r.UserId, r.IdempotencyKey }).IsUnique().HasFilter("[IdempotencyKey] IS NOT NULL");
+                reservation.HasIndex(r => new { r.UserId, r.IdempotencyKey }).IsUnique().HasFilter("\"IdempotencyKey\" IS NOT NULL");
                 reservation.HasOne(r => r.Section).WithMany().HasForeignKey(r => r.SectionId).OnDelete(DeleteBehavior.Restrict);
                 reservation.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Restrict);
             });

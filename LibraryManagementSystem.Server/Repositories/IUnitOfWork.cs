@@ -28,5 +28,11 @@ namespace LibraryManagementSystem.Server.Repositories
 
         // Runs several SaveChangesAsync calls atomically; the transaction rolls back if the action throws.
         Task ExecuteInTransactionAsync(Func<CancellationToken, Task> action, CancellationToken cancellationToken = default);
+
+        // For a rule that spans several rows ("no two approvals overlap"): runs the action in a serializable transaction,
+        // so the database refuses one of two that read and write around each other, and runs the refused one again. The
+        // action may therefore run more than once. It starts each time with nothing tracked, so it has to load what it
+        // checks and changes itself, save it, and leave anything that must happen only once until after this returns.
+        Task ExecuteSerializableAsync(Func<CancellationToken, Task> action, CancellationToken cancellationToken = default);
     }
 }

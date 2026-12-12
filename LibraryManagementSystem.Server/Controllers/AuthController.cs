@@ -2,7 +2,10 @@ using LibraryManagementSystem.Server.Data;
 using LibraryManagementSystem.Server.Dtos.Auth;
 using LibraryManagementSystem.Server.Mapping;
 using LibraryManagementSystem.Server.Models;
-using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Services.Audit;
+using LibraryManagementSystem.Server.Services.Audit.Interfaces;
+using LibraryManagementSystem.Server.Services.Auth;
+using LibraryManagementSystem.Server.Services.Auth.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -31,6 +34,8 @@ namespace LibraryManagementSystem.Server.Controllers
         public async Task<IActionResult> Register(RegisterRequest request)
         {
             var user = AuthMapper.ToUser(request);
+            // Every new account starts with a one-month subscription, saved in the same step as the account.
+            user.StartSubscription(DateTime.UtcNow);
             var result = await userManager.CreateAsync(user, request.Password);
             if (!result.Succeeded)
             {

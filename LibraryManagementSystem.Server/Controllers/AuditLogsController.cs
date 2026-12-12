@@ -1,5 +1,5 @@
 using LibraryManagementSystem.Server.Dtos.AuditLogs;
-using LibraryManagementSystem.Server.Services;
+using LibraryManagementSystem.Server.Services.Audit.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;

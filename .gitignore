@@ -22,3 +22,6 @@ secrets.json
 
 # Uploaded news images (stored on disk, not in git)
 Uploads/
+
+# Test results written by `dotnet test --logger trx` (CI uploads them)
+TestResults/
