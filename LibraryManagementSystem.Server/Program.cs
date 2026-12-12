@@ -106,8 +106,10 @@ try
     builder.Services.AddDbContext<ApplicationDbContext>((services, options) =>
         options
             .UseNpgsql(
-                builder.Configuration.GetConnectionString("DefaultConnection")
-                    ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found."),
+                // Accepts the postgresql:// address a hosted database shows, too.
+                PostgresConnectionString.Normalize(
+                    builder.Configuration.GetConnectionString("DefaultConnection")
+                        ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.")),
                 // A hosted database can drop a connection, or still be waking up (Neon pauses when idle).
                 npgsql => npgsql.EnableRetryOnFailure())
             .AddInterceptors(services.GetRequiredService<AuditSaveChangesInterceptor>()));

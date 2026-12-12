@@ -23,9 +23,9 @@ Migrations are not applied to your database by either step: run step 1.3 below b
 
 1. Create a project on [Neon](https://neon.com), separate from the one you develop against. Pick a region near
    Singapore, where the service runs.
-2. Under **Connect**, choose **.NET** to get the connection string in the form the API reads:
-   `Host=...;Database=...;Username=...;Password=...;SSL Mode=Require;Channel Binding=Require`. The `postgresql://...`
-   form does not work.
+2. Under **Connect**, choose **.NET** to get the connection string:
+   `Host=...;Database=...;Username=...;Password=...;SSL Mode=Require;Channel Binding=Require`. The API also reads the
+   `postgresql://...` form, but the `dotnet ef` command below needs the `Host=...` one.
 3. Create the tables from your computer, in the repository folder. Run it again after adding a migration, before the new
    code is deployed. Use the direct host here (the host name without `-pooler`).
 
