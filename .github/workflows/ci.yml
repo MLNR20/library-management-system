@@ -168,6 +168,7 @@ jobs:
           ExcludeSpaClient: "true"
         run: |
           dotnet tool install --global dotnet-ef --version "10.*"
+          dotnet restore LibraryManagementSystem.Server
           dotnet ef database update --project LibraryManagementSystem.Server
 
       - name: Build the image
