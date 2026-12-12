@@ -6,7 +6,8 @@ One Render web service serves both the website and the API. The database is Post
 browser -> Render (Docker: ASP.NET API + the built React app) -> Neon (PostgreSQL)
 ```
 
-Deploy the **`postgresql`** branch. `main` and `sqlserver` need SQL Server, which this setup does not provide.
+Deploy the **`postgresql`** branch, which Render watches. `main` uses PostgreSQL too. The `sqlserver` branch needs SQL
+Server, which this setup does not provide.
 
 Do the steps in order: each one needs something from the one before.
 
