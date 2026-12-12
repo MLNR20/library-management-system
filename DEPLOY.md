@@ -10,6 +10,15 @@ Deploy the **`postgresql`** branch. `main` and `sqlserver` need SQL Server, whic
 
 Do the steps in order: each one needs something from the one before.
 
+## How a push reaches Render
+
+1. A push to `postgresql` runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml): the API tests against
+   PostgreSQL, the client lint and build, and a run of the Docker image until `/health/ready` answers.
+2. When every job passes, Render builds and deploys that commit (`autoDeployTrigger: checksPass` in
+   [`render.yaml`](render.yaml)). When one fails, the old version stays.
+
+Migrations are not applied to your database by either step: run step 1.3 below before pushing a new one.
+
 ## 1. Database
 
 1. Create a project on [Neon](https://neon.com), separate from the one you develop against. Pick a region near

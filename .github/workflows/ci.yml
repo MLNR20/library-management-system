@@ -88,9 +88,11 @@ jobs:
       - name: Check that no migration is missing
         env:
           ConnectionStrings__DefaultConnection: Host=localhost;Database=unused;Username=postgres;Password=postgres
+          # An environment variable, not "-- -p:...": dotnet ef hands what follows "--" to the app, which rejects it.
+          ExcludeSpaClient: "true"
         run: |
           dotnet tool install --global dotnet-ef --version "10.*"
-          dotnet ef migrations has-pending-model-changes --project LibraryManagementSystem.Server --no-build --configuration Release -- -p:ExcludeSpaClient=true
+          dotnet ef migrations has-pending-model-changes --project LibraryManagementSystem.Server --no-build --configuration Release
 
       # Report only: it lists known vulnerabilities in the log without failing the run.
       - name: Vulnerable packages (report only)
@@ -129,3 +131,63 @@ jobs:
       - name: Vulnerable packages (report only)
         continue-on-error: true
         run: npm audit --omit=dev --audit-level=high
+
+  # Render builds the Dockerfile and waits for /health/ready. This does the same first, against an empty PostgreSQL.
+  image:
+    name: Render image starts and answers
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: library
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    env:
+      ConnectionStrings__DefaultConnection: Host=localhost;Port=5432;Database=library;Username=postgres;Password=postgres
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # The API does not create tables itself (see DEPLOY.md), so this also checks that the migrations apply.
+      - name: Create the tables
+        env:
+          ExcludeSpaClient: "true"
+        run: |
+          dotnet tool install --global dotnet-ef --version "10.*"
+          dotnet ef database update --project LibraryManagementSystem.Server
+
+      - name: Build the image
+        run: docker build -t library .
+
+      - name: Start it
+        run: |
+          docker run -d --name library --network host \
+            -e ConnectionStrings__DefaultConnection \
+            -e Jwt__SigningKey="$(openssl rand -base64 48)" \
+            -e PasswordReset__ClientUrl=http://localhost:10000 \
+            -e Reminders__TimeZoneId=Asia/Manila \
+            -e ReverseProxy__Hops=1 \
+            library
+
+      - name: Check the API, the database and the website
+        run: |
+          curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors http://localhost:10000/health/ready
+          curl --fail --silent --show-error http://localhost:10000/ | grep -q '<title>Alexandria Library</title>'
+
+      - name: Container log
+        if: always()
+        run: docker logs library
