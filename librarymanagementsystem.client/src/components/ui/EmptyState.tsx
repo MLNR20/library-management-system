@@ -8,6 +8,10 @@ interface EmptyStateProps {
     image?: string;
     title: string;
     children?: ReactNode;
+    /** A button or link shown under the text. */
+    action?: ReactNode;
+    /** A bigger image, for an empty state that fills the whole page. */
+    large?: boolean;
     className?: string;
 }
 
@@ -43,11 +47,11 @@ function History() {
 }
 
 /** A friendly "nothing here" block for an empty list: an illustration, a short title and an optional hint. */
-export function EmptyState({ illustration = 'books', image, title, children, className = '' }: EmptyStateProps) {
+export function EmptyState({ illustration = 'books', image, title, children, action, large = false, className = '' }: EmptyStateProps) {
     return (
         <div className={`flex flex-col items-center gap-2 px-4 py-10 text-center ${className}`}>
             {image ? (
-                <img src={image} alt="" className="mb-2 h-auto w-full max-w-sm" />
+                <img src={image} alt="" className={`mb-2 h-auto w-full ${large ? 'max-w-2xl' : 'max-w-sm'}`} />
             ) : (
                 <svg viewBox="0 0 200 140" className="mb-2 h-36 w-auto" fill="none" aria-hidden="true">
                     {illustration === 'history' ? <History /> : <Books />}
@@ -55,7 +59,8 @@ export function EmptyState({ illustration = 'books', image, title, children, cla
             )}
             {/* 0.2rem bigger than the usual text-base (1rem) and text-sm (0.875rem). */}
             <p className="text-[1.2rem] font-semibold">{title}</p>
-            {children && <p className="max-w-md text-[1.075rem] opacity-70">{children}</p>}
+            {children && <p className={`text-[1.075rem] opacity-70 ${large ? 'max-w-2xl' : 'max-w-md'}`}>{children}</p>}
+            {action && <div className="mt-4">{action}</div>}
         </div>
     );
 }

@@ -188,11 +188,20 @@ export function ReservationRequestPage(props: Props) {
                                 const counts = mineByDay.get(key);
                                 if (!counts) return null;
                                 // Green is approved, amber is still waiting for a librarian; the same colours as the grid and the badges.
+                                // A small square day has no room for words, so there each badge shrinks to a dot in the legend's colour.
                                 return (
-                                    <>
-                                        {counts.approved > 0 && <span className="badge badge-success badge-sm">{counts.approved} approved</span>}
-                                        {counts.pending > 0 && <span className="badge badge-warning badge-sm">{counts.pending} waiting</span>}
-                                    </>
+                                    <span className="flex gap-1 md:flex-col md:items-start">
+                                        {counts.approved > 0 && (
+                                            <span className="badge badge-success badge-sm max-md:size-2 max-md:p-0">
+                                                <span className="max-md:sr-only">{counts.approved} approved</span>
+                                            </span>
+                                        )}
+                                        {counts.pending > 0 && (
+                                            <span className="badge badge-warning badge-sm max-md:size-2 max-md:p-0">
+                                                <span className="max-md:sr-only">{counts.pending} waiting</span>
+                                            </span>
+                                        )}
+                                    </span>
                                 );
                             }}
                             actions={

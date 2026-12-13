@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { Page } from '../components/layout/Page.tsx';
 import { DataTable } from '../components/data-table/DataTable.tsx';
 import { createDataTableColumnHelper } from '../components/data-table/tableConfig.ts';
@@ -23,6 +24,9 @@ import type { BookReservation } from '../api/bookReservations.ts';
 import { bookStatusLabels } from '../api/resources.ts';
 import { getErrorMessage } from '../lib/api.ts';
 
+const description =
+    'Books you have reserved or borrowed. When you bring a book back, ask to return it here; it counts as returned once a librarian approves.';
+
 /** The student's own reservations: what is held for them, what is on loan, and what is waiting for a librarian. */
 export function StudentMyBooksPage() {
     const reservations = useBookReservations();
@@ -44,11 +48,11 @@ export function StudentMyBooksPage() {
     const current = items.filter(r => r.status !== BookReservationStatus.Returned && r.status !== BookReservationStatus.Cancelled);
     const past = items.filter(r => r.status === BookReservationStatus.Returned || r.status === BookReservationStatus.Cancelled);
 
+    // With no reservations at all, the empty state introduces the page itself, so the header is not shown.
+    const isEmpty = !reservations.isError && !reservations.isLoading && items.length === 0;
+
     return (
-        <Page
-            title="My books"
-            description="Books you have reserved or borrowed. When you bring a book back, ask to return it here; it counts as returned once a librarian approves."
-        >
+        <Page title="My books" description={isEmpty ? undefined : description} hideHeader={isEmpty}>
             {error && (
                 <div role="alert" className="alert alert-error alert-soft mb-4">
                     {error}
@@ -71,7 +75,19 @@ export function StudentMyBooksPage() {
                     </div>
                 </div>
             ) : items.length === 0 ? (
-                <EmptyState image={libraryIllustration} title="You have not reserved any books yet">Find one under "Find a book" and press Reserve.</EmptyState>
+                <EmptyState
+                    image={libraryIllustration}
+                    large
+                    className="flex-1 justify-center"
+                    title="You have not reserved any books yet"
+                    action={
+                        <Link to="/student/books" className="btn btn-primary btn-lg">
+                            Begin borrowing
+                        </Link>
+                    }
+                >
+                    {description}
+                </EmptyState>
             ) : (
                 <div className="flex flex-col gap-4">
                     {/* One line that scrolls sideways on a narrow screen, instead of wrapping. */}

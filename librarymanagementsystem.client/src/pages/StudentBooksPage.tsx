@@ -2,9 +2,8 @@ import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { BookCover } from '../components/books/BookCover.tsx';
 import { Page } from '../components/layout/Page.tsx';
-import { RichText } from '../components/ui/RichText.tsx';
 import type { FindTarget, WalkRequest } from '../components/library-map/StudentLibraryView.tsx';
-import { announcementHooks, BookStatus, bookHooks, genreHooks, isReadingRoomModel, rowLabel, sectionHooks } from '../api/resources.ts';
+import { BookStatus, bookHooks, genreHooks, isReadingRoomModel, rowLabel, sectionHooks } from '../api/resources.ts';
 import type { Book, Section } from '../api/resources.ts';
 import { tableHooks } from '../api/tables.ts';
 import type { StudyTable } from '../api/tables.ts';
@@ -56,7 +55,6 @@ export function StudentBooksPage() {
     const tables = tableHooks.useList();
     const sections = sectionHooks.useList();
     const genres = genreHooks.useList().data;
-    const announcements = announcementHooks.useList().data;
 
     const [search, setSearch] = useState('');
     const [genreId, setGenreId] = useState('');
@@ -116,9 +114,6 @@ export function StudentBooksPage() {
     );
     const availableCount = (books.data ?? []).filter(book => book.status === BookStatus.Available).length;
 
-    // Notices for the whole library are for every reader; the newest few are enough here.
-    const notices = (announcements ?? []).filter(a => a.floorId === null).slice(0, 3);
-
     return (
         <Page
             title="Find a book, table or room"
@@ -130,19 +125,6 @@ export function StudentBooksPage() {
                       : 'Search the catalogue and see what is available.'
             }
         >
-            {notices.length > 0 && (
-                <section aria-label="Announcements" className="flex flex-col gap-2">
-                    {notices.map(notice => (
-                        <div key={notice.id} className="alert alert-info alert-soft items-start">
-                            <div>
-                                <div className="font-semibold">{notice.title}</div>
-                                <RichText html={notice.body} className="text-sm" />
-                            </div>
-                        </div>
-                    ))}
-                </section>
-            )}
-
             {reserved && (
                 <div role="status" className="alert alert-success alert-soft">
                     '{reserved}' is reserved for you.{' '}

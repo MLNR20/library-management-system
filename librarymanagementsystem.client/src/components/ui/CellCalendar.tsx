@@ -85,7 +85,7 @@ export function CellCalendar({ value, onSelect, min, renderDay, actions, legend 
                     // White and gray alternate cell by cell; with seven columns that makes a checkerboard.
                     const shade = index % 2 === 0 ? 'bg-base-100' : 'bg-base-200';
 
-                    if (day === null) return <span key={`blank-${index}`} className={`min-h-[6rem] border-r border-b border-base-content/15 sm:min-h-[8rem] ${shade}`} />;
+                    if (day === null) return <span key={`blank-${index}`} className={`aspect-square border-r border-b border-base-content/15 ${shade}`} />;
 
                     const key = toKey(shown.getFullYear(), shown.getMonth(), day);
                     const isToday = key === today;
@@ -100,7 +100,7 @@ export function CellCalendar({ value, onSelect, min, renderDay, actions, legend 
                             aria-current={isToday ? 'date' : undefined}
                             aria-label={new Date(shown.getFullYear(), shown.getMonth(), day).toLocaleDateString(undefined, { dateStyle: 'full' })}
                             onClick={() => onSelect(key)}
-                            className={`flex min-h-[6rem] flex-col items-start gap-1 border-r border-b border-base-content/15 p-1.5 text-left transition sm:min-h-[8rem] sm:p-2 ${shade} ${
+                            className={`flex aspect-square flex-col items-start gap-1 border-r border-b border-base-content/15 p-1 text-left transition sm:p-2 ${shade} ${
                                 disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:bg-base-300'
                             } ${key === value ? 'outline-2 -outline-offset-2 outline-purple-600' : ''}`}
                         >
