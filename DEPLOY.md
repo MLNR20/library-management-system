@@ -15,8 +15,15 @@ Do the steps in order: each one needs something from the one before.
 
 1. A push to `postgresql` runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml): the API tests against
    PostgreSQL, the client lint and build, and a run of the Docker image until `/health/ready` answers.
-2. When every job passes, Render builds and deploys that commit (`autoDeployTrigger: checksPass` in
-   [`render.yaml`](render.yaml)). When one fails, the old version stays.
+2. When every job passes, a last job, **Deploy to Render**, calls the service's deploy hook for that commit. When one
+   fails, nothing is deployed and the old version stays.
+
+The last job needs the hook address: copy **Deploy Hook** from the service's **Settings** on Render, and save it on
+GitHub under **Settings > Secrets and variables > Actions** as `RENDER_DEPLOY_HOOK_URL`. Anyone with that address can
+deploy the service, so never commit it. Render's own auto-deploy is off (`autoDeployTrigger` in
+[`render.yaml`](render.yaml)), so one push is deployed once.
+
+A green **Deploy to Render** job means Render accepted the request. Follow the build itself under **Events** on Render.
 
 Migrations are not applied to your database by either step: run step 1.3 below before pushing a new one.
 

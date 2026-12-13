@@ -1,7 +1,8 @@
 name: CI
 
 # Builds and tests the API against a real PostgreSQL, and lints and builds the React client, on every push to the
-# postgresql branch and on every pull request. The sqlserver branch has no workflow: it needs a SQL Server to test against.
+# postgresql branch and on every pull request, then deploys a push to postgresql on Render. The sqlserver branch has no
+# workflow: it needs a SQL Server to test against.
 on:
   push:
     branches: [postgresql, main]
@@ -192,3 +193,24 @@ jobs:
       - name: Container log
         if: always()
         run: docker logs library
+
+  # Render's own auto-deploy did not fire, so the workflow asks for the deploy itself once every job above has passed.
+  deploy:
+    name: Deploy to Render
+    needs: [server, client, image]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/postgresql'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      # The hook address holds a key, so it is a repository secret. "ref" deploys the commit that was just checked, not
+      # whatever is newest on the branch by then. A green job means Render accepted the request, not that it is live yet.
+      - name: Call the deploy hook
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::error::The RENDER_DEPLOY_HOOK_URL secret is not set. See DEPLOY.md."
+            exit 1
+          fi
+          curl --fail --silent --show-error --output /dev/null --request POST "$HOOK&ref=$GITHUB_SHA"

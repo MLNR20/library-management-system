@@ -6,8 +6,8 @@ services:
     plan: free
     region: singapore
     branch: postgresql
-    # Deploy a push only once the GitHub checks (build and tests) have passed.
-    autoDeployTrigger: checksPass
+    # Off: the GitHub workflow calls the deploy hook once its checks pass. Quoted, or YAML reads it as false.
+    autoDeployTrigger: "off"
     healthCheckPath: /health/ready
     envVars:
       # "sync: false" values are typed into Render when the Blueprint is created, and are never stored here.
