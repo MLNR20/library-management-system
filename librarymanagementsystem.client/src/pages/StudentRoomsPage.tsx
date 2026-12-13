@@ -52,6 +52,10 @@ export function StudentRoomsPage() {
             optionLabel={row => row.title ?? row.name}
             emptyText="There are no reading rooms to reserve yet."
             footnote="A room is only yours once a librarian approves, and then its tables are taken for that time."
+            wayTo={id => {
+                const room = sectionList?.find(section => section.id === id);
+                return room ? { kind: 'room', room } : null;
+            }}
             useAvailability={useRoomSlots}
             submit={({ targetId, ...body }, options) => request.mutate({ sectionId: targetId, ...body }, options)}
             submitting={request.isPending}

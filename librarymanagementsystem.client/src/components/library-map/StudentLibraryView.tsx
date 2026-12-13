@@ -274,13 +274,9 @@ export function StudentLibraryView({ books, target, onClearSelection, walkReques
                             </ol>
                             <div className="mt-2 flex items-center justify-between gap-2 text-xs">
                                 <span className="opacity-70">About {Math.max(1, Math.round(route.distance))} m on foot.</span>
-                                {target.kind === 'book' ? (
+                                {target.kind === 'book' && (
                                     <Link className="link" to={`/student/map?find=${encodeURIComponent(target.book.title)}`}>
                                         Open full map
-                                    </Link>
-                                ) : (
-                                    <Link className="link" to={target.kind === 'table' ? '/student/tables' : '/student/rooms'}>
-                                        Reserve it
                                     </Link>
                                 )}
                             </div>

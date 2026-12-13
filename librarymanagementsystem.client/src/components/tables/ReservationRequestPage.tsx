@@ -3,6 +3,8 @@ import type { FormEvent } from 'react';
 import { Page } from '../layout/Page.tsx';
 import { CellCalendar, dayKey } from '../ui/CellCalendar.tsx';
 import { Modal } from '../ui/Modal.tsx';
+import { WayDialog } from '../library-map/WayDialog.tsx';
+import type { FindTarget } from '../library-map/StudentLibraryView.tsx';
 import {
     findOverlap,
     MAX_ADVANCE_DAYS,
@@ -49,6 +51,8 @@ interface Props {
     optionLabel: (row: AvailabilityRow) => string;
     emptyText: string;
     footnote: string;
+    /** Where the chosen table or room is in the library; null when there is nowhere to walk to. */
+    wayTo: (id: string) => FindTarget | null;
     /** What is taken on a day (a hook: called on every render). */
     useAvailability: (date: string) => { data: AvailabilitySlot[] | undefined; isError: boolean };
     submit: (body: ReservationBody, options: { onSuccess: () => void; onError: (error: Error) => void }) => void;
@@ -78,6 +82,8 @@ export function ReservationRequestPage(props: Props) {
     const [sent, setSent] = useState(false);
     const [formOpen, setFormOpen] = useState(false);
     const [tab, setTab] = useState<'request' | 'mine'>('request');
+    // The way being shown. The target is kept as it was when asked for, so a refetch cannot restart the walk.
+    const [way, setWay] = useState<{ target: FindTarget; walk: boolean } | null>(null);
     const attempt = useRef<{ signature: string; key: string } | null>(null);
 
     const availability = props.useAvailability(date);
@@ -96,6 +102,8 @@ export function ReservationRequestPage(props: Props) {
         else counts.pending += 1;
         mineByDay.set(key, counts);
     }
+
+    const chosen = targetId ? props.wayTo(targetId) : null;
 
     const openForm = () => {
         setError(undefined);
@@ -248,6 +256,22 @@ export function ReservationRequestPage(props: Props) {
                         </select>
                     </label>
 
+                    {/* Appears once one is chosen, from the list above or by clicking it in the availability view. */}
+                    {chosen && (
+                        <div className="flex flex-wrap gap-2">
+                            <button type="button" className="btn btn-outline btn-sm grow" onClick={() => setWay({ target: chosen, walk: false })}>
+                                Show me the way
+                            </button>
+                            <button
+                                type="button"
+                                className="btn btn-outline btn-secondary btn-sm grow"
+                                onClick={() => setWay({ target: chosen, walk: true })}
+                            >
+                                Walk there
+                            </button>
+                        </div>
+                    )}
+
                     <label className="form-control">
                         <span className="label-text mb-1">Date</span>
                         <input
@@ -337,6 +361,9 @@ export function ReservationRequestPage(props: Props) {
                 </div>
                 </div>
             </Modal>
+
+            {/* Outside the request dialog, so closing this one leaves the form as it was. */}
+            <WayDialog target={way?.target ?? null} walk={way?.walk ?? false} onClose={() => setWay(null)} />
         </Page>
     );
 }

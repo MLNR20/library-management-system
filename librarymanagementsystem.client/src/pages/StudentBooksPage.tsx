@@ -1,11 +1,11 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { BookCover } from '../components/books/BookCover.tsx';
 import { CheckList } from '../components/books/CheckList.tsx';
 import { useBookFilters } from '../components/books/useBookFilters.ts';
 import { Page } from '../components/layout/Page.tsx';
-import { Modal } from '../components/ui/Modal.tsx';
-import type { FindTarget, WalkRequest } from '../components/library-map/StudentLibraryView.tsx';
+import { WayDialog } from '../components/library-map/WayDialog.tsx';
+import type { FindTarget } from '../components/library-map/StudentLibraryView.tsx';
 import { BookStatus, bookHooks, genreHooks, rowLabel } from '../api/resources.ts';
 import type { Book } from '../api/resources.ts';
 import { useReserveBook } from '../api/bookReservations.ts';
@@ -30,13 +30,6 @@ const statusBadge: Record<BookStatus, string> = {
     [BookStatus.ReturnPending]: 'badge-secondary',
 };
 
-// The 3D scene is heavy, so it loads only when someone asks for the way to something.
-const StudentLibraryView = lazy(() =>
-    import('../components/library-map/StudentLibraryView.tsx').then(module => ({
-        default: module.StudentLibraryView,
-    })),
-);
-
 export function StudentBooksPage() {
     const books = bookHooks.useList();
     const genres = genreHooks.useList().data;
@@ -44,7 +37,7 @@ export function StudentBooksPage() {
     const filters = useBookFilters(books.data, genres);
     const { visible } = filters;
     const [selectedId, setSelectedId] = useState<string | null>(null);
-    const [walkRequest, setWalkRequest] = useState<WalkRequest | null>(null);
+    const [walking, setWalking] = useState(false);
     const reserve = useReserveBook();
     const [reserved, setReserved] = useState<string>();
     const [reserveError, setReserveError] = useState<string>();
@@ -55,21 +48,10 @@ export function StudentBooksPage() {
         return book ? { kind: 'book', book } : null;
     }, [selectedId, books.data]);
 
-    // The way is shown in a dialog over the list; with a walk request it starts walking straight away.
-    const showTheWay = (id: string) => {
+    // The way is shown in a dialog over the list; "Walk there" starts walking straight away.
+    const openWay = (id: string, walk: boolean) => {
         setSelectedId(id);
-        setWalkRequest(null);
-    };
-
-    // Same, and then walks the route through the library in first person.
-    const walkThere = (id: string) => {
-        setSelectedId(id);
-        setWalkRequest({ targetId: id, id: 1 });
-    };
-
-    const closeWay = () => {
-        setSelectedId(null);
-        setWalkRequest(null);
+        setWalking(walk);
     };
 
     const reserveBook = (book: Book) => {
@@ -172,8 +154,8 @@ export function StudentBooksPage() {
                                         <BookTile
                                             book={book}
                                             selected={book.id === selectedId}
-                                            onShowTheWay={() => showTheWay(book.id)}
-                                            onWalkThere={() => walkThere(book.id)}
+                                            onShowTheWay={() => openWay(book.id, false)}
+                                            onWalkThere={() => openWay(book.id, true)}
                                             onReserve={() => reserveBook(book)}
                                             reserving={reserve.isPending && reserve.variables === book.id}
                                         />
@@ -183,17 +165,7 @@ export function StudentBooksPage() {
                         )}
                     </div>
 
-                    <Modal open={target !== null} title="Find your way" onClose={closeWay} className="max-w-3xl scale-none! translate-none!">
-                        <Suspense
-                            fallback={
-                                <div className="flex h-80 items-center justify-center">
-                                    <span className="loading loading-spinner loading-lg" />
-                                </div>
-                            }
-                        >
-                            <StudentLibraryView books={books.data ?? []} target={target} onClearSelection={closeWay} walkRequest={walkRequest} />
-                        </Suspense>
-                    </Modal>
+                    <WayDialog target={target} walk={walking} onClose={() => setSelectedId(null)} />
                 </Page>
             </div>
         </div>

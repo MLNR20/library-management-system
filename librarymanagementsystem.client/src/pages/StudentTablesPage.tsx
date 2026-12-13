@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { isReadingRoomModel, sectionHooks } from '../api/resources.ts';
 import {
     tableHooks,
     useCancelReservation,
@@ -17,6 +18,7 @@ function useTableSlots(date: string) {
 /** Students file a request for a table; it only holds the table once a librarian approves it. */
 export function StudentTablesPage() {
     const tables = tableHooks.useList();
+    const sections = sectionHooks.useList();
     const reservations = useReservations();
     const request = useRequestReservation();
     const cancel = useCancelReservation();
@@ -45,6 +47,12 @@ export function StudentTablesPage() {
             optionLabel={row => row.title ?? row.name}
             emptyText="There are no tables to reserve yet."
             footnote="A table is only yours once a librarian approves."
+            wayTo={id => {
+                const table = tableList?.find(t => t.id === id);
+                // Only a table in a reading room has a place to walk to.
+                const inRoom = sections.data?.some(room => room.id === table?.sectionId && isReadingRoomModel(room.model));
+                return table && inRoom ? { kind: 'table', table } : null;
+            }}
             useAvailability={useTableSlots}
             submit={({ targetId, ...body }, options) => request.mutate({ tableId: targetId, ...body }, options)}
             submitting={request.isPending}
