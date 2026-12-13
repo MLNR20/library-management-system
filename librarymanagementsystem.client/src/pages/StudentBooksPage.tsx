@@ -1,14 +1,15 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { BookCover } from '../components/books/BookCover.tsx';
+import { CheckList } from '../components/books/CheckList.tsx';
+import { useBookFilters } from '../components/books/useBookFilters.ts';
 import { Page } from '../components/layout/Page.tsx';
 import { Modal } from '../components/ui/Modal.tsx';
 import type { FindTarget, WalkRequest } from '../components/library-map/StudentLibraryView.tsx';
 import { BookStatus, bookHooks, genreHooks, rowLabel } from '../api/resources.ts';
-import type { Book, Genre } from '../api/resources.ts';
+import type { Book } from '../api/resources.ts';
 import { useReserveBook } from '../api/bookReservations.ts';
 import { getErrorMessage } from '../lib/api.ts';
-import { bookMatchesSearch } from '../lib/bookSearch.ts';
 
 // What a reader needs to know, in plain words (a lost or damaged copy is simply not available).
 const statusLabel: Record<BookStatus, string> = {
@@ -40,9 +41,8 @@ export function StudentBooksPage() {
     const books = bookHooks.useList();
     const genres = genreHooks.useList().data;
 
-    const [search, setSearch] = useState('');
-    const [genreIds, setGenreIds] = useState<string[]>([]);
-    const [availableOnly, setAvailableOnly] = useState(true);
+    const filters = useBookFilters(books.data, genres);
+    const { visible } = filters;
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [walkRequest, setWalkRequest] = useState<WalkRequest | null>(null);
     const reserve = useReserveBook();
@@ -81,22 +81,42 @@ export function StudentBooksPage() {
         });
     };
 
-    // What fits the search box and the availability switch; the ticked categories narrow it down further.
-    const matching = useMemo(
-        () =>
-            (books.data ?? []).filter(
-                book => bookMatchesSearch(book, search) && (!availableOnly || book.status === BookStatus.Available),
-            ),
-        [books.data, search, availableOnly],
-    );
-    const visible = genreIds.length === 0 ? matching : matching.filter(book => genreIds.includes(book.genreId));
-    const toggleGenre = (id: string) =>
-        setGenreIds(ticked => (ticked.includes(id) ? ticked.filter(other => other !== id) : [...ticked, id]));
     const availableCount = (books.data ?? []).filter(book => book.status === BookStatus.Available).length;
 
     return (
         <div className="flex flex-1 flex-col lg:flex-row">
-            <CategoryFilter genres={genres ?? []} books={matching} ticked={genreIds} onToggle={toggleGenre} onClear={() => setGenreIds([])} />
+            {/* Only a dividing line around it: beside the books on a wide screen, above them on a narrow one. */}
+            <aside aria-label="Filters" className="border-b border-base-content/15 bg-base-200 p-4 lg:w-64 lg:shrink-0 lg:border-r lg:border-b-0 lg:px-6 lg:py-8">
+                <div className="flex flex-col gap-6 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
+                    <CheckList
+                        title="Categories"
+                        options={filters.genreOptions}
+                        ticked={filters.genreIds}
+                        onToggle={id => filters.toggle('category', id)}
+                        onClear={() => filters.clear('category')}
+                        // On a phone the lists sit above the books, so they scroll in short boxes instead of pushing them away.
+                        listClassName="max-h-32 lg:max-h-none lg:overflow-visible"
+                    />
+                    <label className="flex cursor-pointer items-center gap-3 border-y border-base-content/15 py-3 text-sm">
+                        <input
+                            type="checkbox"
+                            className="toggle toggle-sm toggle-success"
+                            checked={filters.availableOnly}
+                            onChange={event => filters.setAvailableOnly(event.target.checked)}
+                        />
+                        Only books I can borrow now
+                    </label>
+                    <CheckList
+                        title="Authors"
+                        options={filters.authorOptions}
+                        ticked={filters.authorIds}
+                        onToggle={id => filters.toggle('author', id)}
+                        onClear={() => filters.clear('author')}
+                        searchPlaceholder="Search authors..."
+                        listClassName="max-h-32 lg:max-h-80"
+                    />
+                </div>
+            </aside>
             <div className="flex min-w-0 flex-1 flex-col">
                 <Page
                     title="Find a book"
@@ -121,24 +141,15 @@ export function StudentBooksPage() {
                     )}
 
                     <div className="flex min-w-0 flex-col gap-4">
-                        <div className="flex flex-wrap items-center gap-3">
+                        <div>
                             <input
                                 type="search"
                                 className="input w-full sm:w-80"
                                 placeholder="Search by title, author or ISBN..."
-                                value={search}
-                                onChange={event => setSearch(event.target.value)}
+                                value={filters.search}
+                                onChange={event => filters.setSearch(event.target.value)}
                                 aria-label="Search books"
                             />
-                            <label className="flex cursor-pointer items-center gap-2 text-sm">
-                                <input
-                                    type="checkbox"
-                                    className="toggle toggle-sm toggle-success"
-                                    checked={availableOnly}
-                                    onChange={event => setAvailableOnly(event.target.checked)}
-                                />
-                                Only books I can borrow now
-                            </label>
                         </div>
 
                         {books.isError ? (
@@ -152,7 +163,7 @@ export function StudentBooksPage() {
                         ) : visible.length === 0 ? (
                             <p className="p-6 text-center opacity-70">
                                 No books match.
-                                {availableOnly ? ' Turn off "Only books I can borrow now" to see every title.' : ''}
+                                {filters.availableOnly ? ' Turn off "Only books I can borrow now" to see every title.' : ''}
                             </p>
                         ) : (
                             <ul className="grid grid-cols-2 gap-x-5 gap-y-8 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
@@ -186,54 +197,6 @@ export function StudentBooksPage() {
                 </Page>
             </div>
         </div>
-    );
-}
-
-interface CategoryFilterProps {
-    genres: Genre[];
-    /** The books the counts are taken from. */
-    books: Book[];
-    ticked: string[];
-    onToggle: (id: string) => void;
-    onClear: () => void;
-}
-
-/** A shop-style checklist of categories: tick any number of them, each with how many books it holds. */
-function CategoryFilter({ genres, books, ticked, onToggle, onClear }: CategoryFilterProps) {
-    const counts = new Map<string, number>();
-    for (const book of books) counts.set(book.genreId, (counts.get(book.genreId) ?? 0) + 1);
-
-    return (
-        // Only a dividing line: beside the books on a wide screen, above them on a narrow one.
-        <aside aria-label="Categories" className="border-b border-base-content/15 p-4 lg:w-64 lg:shrink-0 lg:border-r lg:border-b-0 lg:px-6 lg:py-8">
-            <div className="lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
-                <div className="flex items-center justify-between gap-2">
-                    <h2 className="font-semibold">Categories</h2>
-                    {ticked.length > 0 && (
-                        <button type="button" className="link text-sm" onClick={onClear}>
-                            Clear
-                        </button>
-                    )}
-                </div>
-                {/* Above the books on a phone, so it scrolls in a short box there instead of pushing them away. */}
-                <ul className="mt-2 max-h-40 overflow-y-auto lg:max-h-none">
-                    {genres.map(genre => (
-                        <li key={genre.id}>
-                            <label className="flex cursor-pointer items-center gap-3 rounded-field px-1 py-1.5 text-sm hover:bg-base-200">
-                                <input
-                                    type="checkbox"
-                                    className="checkbox checkbox-sm checkbox-primary"
-                                    checked={ticked.includes(genre.id)}
-                                    onChange={() => onToggle(genre.id)}
-                                />
-                                <span className="min-w-0 flex-1">{genre.name}</span>
-                                <span className="text-xs opacity-60">{counts.get(genre.id) ?? 0}</span>
-                            </label>
-                        </li>
-                    ))}
-                </ul>
-            </div>
-        </aside>
     );
 }
 
