@@ -14,6 +14,8 @@ ARG VITE_FIREBASE_API_KEY
 ARG VITE_FIREBASE_AUTH_DOMAIN
 ARG VITE_FIREBASE_PROJECT_ID
 ARG VITE_FIREBASE_APP_ID
+# Where the website reports its crashes (see DEPLOY.md). Also public; unset sends nothing.
+ARG VITE_SENTRY_DSN
 RUN npm run build
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build

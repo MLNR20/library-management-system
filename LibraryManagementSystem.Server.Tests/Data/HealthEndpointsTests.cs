@@ -3,6 +3,7 @@ using LibraryManagementSystem.Server.Data;
 using LibraryManagementSystem.Server.Health;
 using LibraryManagementSystem.Server.Logging;
 using LibraryManagementSystem.Server.Repositories;
+using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,7 @@ using Microsoft.Extensions.Logging;
 
 namespace LibraryManagementSystem.Server.Tests.Data
 {
-    // The two probes over real HTTP: a Kestrel host with the same health registration and request-id middleware as the API.
+    // The probes over real HTTP: a Kestrel host with the same health registration and request-id middleware as the API.
     public sealed class HealthEndpointsTests : ThrowawayDatabaseTests
     {
         // A server nothing listens on: refuses at once, so the check fails fast.
@@ -28,6 +29,7 @@ namespace LibraryManagementSystem.Server.Tests.Data
             builder.Services.AddScoped(_ => databaseUp ? NewContext() : UnreachableContext());
             builder.Services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
             builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
+            builder.Services.AddOptions<BorrowingSettings>();
             builder.Services.AddApiHealthChecks();
 
             var app = builder.Build();
@@ -76,6 +78,27 @@ namespace LibraryManagementSystem.Server.Tests.Data
             Assert.Equal(503, ready.Status);
             Assert.Equal("Unhealthy", ready.Body.GetProperty("status").GetString());
             Assert.Equal(200, live.Status);
+        }
+
+        [Fact]
+        public async Task A_failed_job_turns_the_jobs_probe_red_and_leaves_ready_and_live_alone()
+        {
+            var (app, client) = await StartAsync(databaseUp: false);
+            await using var _ = app;
+            var heartbeats = app.Services.GetRequiredService<JobHeartbeats>();
+
+            var before = await GetAsync(client, HealthEndpoints.JobsPath);
+            heartbeats.Failed(JobNames.DueReminders);
+            var after = await GetAsync(client, HealthEndpoints.JobsPath);
+            var ready = await GetAsync(client, HealthEndpoints.ReadyPath);
+
+            Assert.Equal(200, before.Status);
+            Assert.Equal(3, before.Body.GetProperty("checks").GetArrayLength());
+            Assert.Equal(503, after.Status);
+            var failed = Assert.Single(after.Body.GetProperty("checks").EnumerateArray(),
+                check => check.GetProperty("status").GetString() == "Unhealthy");
+            Assert.Equal(JobNames.DueReminders, failed.GetProperty("name").GetString());
+            Assert.Equal("database", Assert.Single(ready.Body.GetProperty("checks").EnumerateArray()).GetProperty("name").GetString());
         }
 
         [Fact]

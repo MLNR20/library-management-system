@@ -16,6 +16,7 @@
     "@microsoft/signalr": "^10.0.11",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
+    "@sentry/browser": "^11.27.0",
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/react-query": "^5.105.0",
     "@tanstack/react-table": "^9.3.1",

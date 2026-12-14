@@ -1,3 +1,4 @@
+using LibraryManagementSystem.Server.Health;
 using LibraryManagementSystem.Server.Services.Borrowings.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.Extensions.Options;
@@ -9,6 +10,7 @@ namespace LibraryManagementSystem.Server.Services.Borrowings
     public class OverdueBorrowingMonitor(
         IServiceScopeFactory scopeFactory,
         IOptions<BorrowingSettings> options,
+        JobHeartbeats heartbeats,
         ILogger<OverdueBorrowingMonitor> logger) : BackgroundService
     {
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -20,10 +22,12 @@ namespace LibraryManagementSystem.Server.Services.Borrowings
                 try
                 {
                     await RefreshAsync(stoppingToken);
+                    heartbeats.Succeeded(JobNames.OverduePenalties);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     // One bad tick (database down, ...) must not stop the monitor.
+                    heartbeats.Failed(JobNames.OverduePenalties);
                     logger.LogError(ex, "Refreshing overdue penalties failed");
                 }
             }

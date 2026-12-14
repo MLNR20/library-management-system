@@ -72,20 +72,7 @@ try
 
     var builder = WebApplication.CreateBuilder(args);
 
-    builder.Host.UseSerilog((context, services, configuration) => configuration
-        .ReadFrom.Configuration(context.Configuration)
-        .ReadFrom.Services(services)
-        .Enrich.FromLogContext()
-        .WriteToConsole(json: !context.HostingEnvironment.IsDevelopment()));
-
-    // Unexpected errors go to Sentry when Sentry:Dsn (or SENTRY_DSN) is set; with no address it does nothing. The filter
-    // drops the failures the API answers on purpose and strips query strings (see SentryFilter). No user details are sent.
-    builder.WebHost.UseSentry(options =>
-    {
-        options.SendDefaultPii = false;
-        options.Release ??= Environment.GetEnvironmentVariable("RENDER_GIT_COMMIT");
-        options.SetBeforeSend(SentryFilter.BeforeSend);
-    });
+    builder.AddApiLogging();
 
     // Add services to the container.
 
@@ -356,7 +343,11 @@ try
 
     app.UseExceptionHandler();
 
-    app.UseSerilogRequestLogging(options => options.GetLevel = ConsoleLogging.RequestLevel);
+    app.UseSerilogRequestLogging(options =>
+    {
+        options.GetLevel = ConsoleLogging.RequestLevel;
+        options.EnrichDiagnosticContext = ConsoleLogging.EnrichRequest;
+    });
 
     app.UseDefaultFiles();
     app.MapStaticAssets();

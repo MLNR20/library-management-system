@@ -1,3 +1,4 @@
+using LibraryManagementSystem.Server.Health;
 using LibraryManagementSystem.Server.Services.Notifications.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.Extensions.Options;
@@ -10,6 +11,7 @@ namespace LibraryManagementSystem.Server.Services.Notifications
     public class DueRemindersJob(
         IServiceScopeFactory scopeFactory,
         IOptions<ReminderSettings> options,
+        JobHeartbeats heartbeats,
         ILogger<DueRemindersJob> logger) : BackgroundService
     {
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -38,14 +40,14 @@ namespace LibraryManagementSystem.Server.Services.Notifications
         private async Task RunOnceAsync(CancellationToken cancellationToken)
         {
             // Each kind runs on its own, so a failure in one never keeps the other from running.
-            await RunAsync("Due-books reminders",
+            await RunAsync(JobNames.DueReminders, "Due-books reminders",
                 (notifications, now, token) => notifications.CreateDueRemindersAsync(now, token), cancellationToken);
-            await RunAsync("Subscription warnings",
+            await RunAsync(JobNames.SubscriptionWarnings, "Subscription warnings",
                 (notifications, now, token) => notifications.CreateSubscriptionWarningsAsync(now, token), cancellationToken);
         }
 
         private async Task RunAsync(
-            string what, Func<INotificationService, DateTime, CancellationToken, Task<int>> write, CancellationToken cancellationToken)
+            string job, string what, Func<INotificationService, DateTime, CancellationToken, Task<int>> write, CancellationToken cancellationToken)
         {
             try
             {
@@ -54,10 +56,12 @@ namespace LibraryManagementSystem.Server.Services.Notifications
 
                 var created = await write(notifications, DateTime.UtcNow, cancellationToken);
                 logger.LogInformation("{What} written: {Count}", what, created);
+                heartbeats.Succeeded(job);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // A failed run (database down, ...) must not stop the schedule; the next day tries again.
+                heartbeats.Failed(job);
                 logger.LogError(ex, "Writing {What} failed", what);
             }
         }

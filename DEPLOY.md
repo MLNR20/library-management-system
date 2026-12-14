@@ -64,7 +64,8 @@ These are optional, added under **Environment** on the service:
 | `Seed__SampleCatalogue` | `true` only if you want the sample books, rooms and tables |
 | `Email__Host`, `Email__Port`, `Email__UserName`, `Email__Password`, `Email__FromAddress` | For password-reset email. Without `Email__Host` nothing is sent, and the log only notes that |
 | `Firebase__ProjectId` and `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID` | Only for Google sign-in. The `VITE_` values are built into the website, so redeploy after changing them |
-| `Sentry__Dsn` | See "Health checks, logs and alerts". Empty means off |
+| `Sentry__Dsn` | Server errors. See "Health checks, logs and alerts". Empty means off |
+| `VITE_SENTRY_DSN` | Website crashes. Same section. Built into the website, so redeploy after changing it |
 | `Reminders__SubscriptionWarnDays` | Default `30`: how many days before a subscription ends its holder gets one warning |
 
 Leave `VITE_API_BASE_URL` unset: the website and the API share one address.
@@ -94,22 +95,29 @@ else.
 
 ## 6. Health checks, logs and alerts
 
-**Health checks.** The API answers two open addresses, neither of which says more than a status and a check name:
+**Health checks.** The API answers three open addresses, none of which says more than a status and a check name:
 
 | Address | Answers 200 when | Use it for |
 | --- | --- | --- |
 | `/health/live` | the process is up | "is it running?" It never touches the database, so a database outage cannot restart the API |
 | `/health/ready` | the API can also reach the database and its tables | "can it serve people?" 503 when it cannot |
+| `/health/jobs` | the background jobs are running | "are penalties and reminders still happening?" 503 when not |
 
 `render.yaml` sets Render's health check to `/health/ready`. A new deploy then only takes
 over once it can reach the database, so a wrong connection string leaves the old version running. The catch: while Neon is
 down Render sees the API as unhealthy too. If that causes restarts you do not want, use `/health/live` instead.
 
+`/health/jobs` lists `overdue-penalties`, `due-reminders` and `subscription-warnings`. A job turns unhealthy when its
+last run failed, or when it has been silent too long (two penalty checks, or 26 hours for the other two). It stays that
+way until the job next succeeds or the API restarts. Do not give this address to Render: a failed reminder run should
+send you an email, not block a deploy.
+
 **Logs.** Outside development the API writes one JSON object per line (level, message, time, and fields such as
 `RequestId`, `StatusCode`, `Elapsed`), so Render's log search and any log service can filter by field. Every response
 carries an `X-Request-Id` header, error responses also carry `requestId`, and the client appends it as a reference to
-server error messages. Search the logs for that id to see everything one request did. The two health addresses are
-not logged. Locally the log stays plain text.
+server error messages. Search the logs for that id to see everything one request did. The line for a signed-in
+request also has `UserId`, the account's id (never a name or email address), so you can follow one person's problem. A
+health address is only logged when it answers 500 or above. Locally the log stays plain text.
 
 To keep logs longer than Render does, add a **Log Stream** under the account settings that sends them to Better Stack,
 Datadog or any syslog endpoint.
@@ -119,20 +127,25 @@ Datadog or any syslog endpoint.
 1. Add an **HTTP(s)** monitor for `https://YOUR-SERVICE.onrender.com/health/ready`.
 2. Check every 5 minutes, expect status 200, and optionally require the word `Healthy` in the response.
 3. Add your email as an alert contact, so you hear when it goes down and when it comes back.
+4. Add a second monitor the same way for `https://YOUR-SERVICE.onrender.com/health/jobs`.
 
 A 5-minute check keeps the free API awake (it normally sleeps after 15 idle minutes) and, through `/health/ready`, the
 database too, which uses Neon's free compute allowance. To avoid that, monitor `/health/live` and accept that a
 database outage then goes unnoticed.
 
-**Errors in Sentry.** Unexpected server errors can go to [Sentry](https://sentry.io), whose free plan emails you about new ones:
+**Errors in Sentry.** [Sentry](https://sentry.io)'s free plan emails you about new errors. The API and the website
+report separately, so make one project for each and copy each project's DSN:
 
-1. Create a project, choose **ASP.NET Core**, and copy its DSN.
-2. Set `Sentry__Dsn` on Render to the DSN and redeploy. With no DSN nothing is sent.
+| Project type | Set on Render | Reports |
+| --- | --- | --- |
+| **ASP.NET Core** | `Sentry__Dsn` | Unexpected server errors, including failed emails, reminders, penalty checks and audit writes |
+| **React** | `VITE_SENTRY_DSN` | Pages that crash in someone's browser. Redeploy after setting it |
 
-Only errors nobody expected are sent. Failures the API answers on purpose (a broken rule, two people changing the same
-record, a duplicate, a client that hung up) are dropped, query strings are removed from the address because SignalR puts
-the access token there, and no user details are sent. Each event is tagged with the deploy's commit. The browser app does
-not report errors to Sentry.
+With no DSN nothing is sent. Only errors nobody expected are reported. Failures the API answers on purpose (a broken
+rule, two people changing the same record, a duplicate, a client that hung up) are dropped, and so are the website's
+failed requests. Query strings are removed from addresses, because they can carry an access or password reset token,
+email addresses in error messages are blanked out, and no user details are sent. Server events are tagged with the
+deploy's commit.
 
 ## Free plan limits
 

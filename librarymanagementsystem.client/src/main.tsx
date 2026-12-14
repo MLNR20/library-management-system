@@ -6,8 +6,11 @@ import { RouterProvider } from 'react-router'
 import './index.css'
 import { AuthProvider } from './auth/AuthProvider.tsx'
 import { ToastProvider } from './components/ui/ToastProvider.tsx'
+import { startErrorReporting } from './lib/errorReporting.ts'
 import { queryClient } from './lib/queryClient.ts'
 import { router } from './router.tsx'
+
+startErrorReporting()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

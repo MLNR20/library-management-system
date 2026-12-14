@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using LibraryManagementSystem.Server.Logging;
 using LibraryManagementSystem.Server.Models;
 using LibraryManagementSystem.Server.Services.Auth;
@@ -6,6 +7,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Sentry;
+using Serilog;
 using Serilog.Events;
 
 namespace LibraryManagementSystem.Server.Tests.Services
@@ -75,6 +77,41 @@ namespace LibraryManagementSystem.Server.Tests.Services
             Assert.NotNull(sent);
             Assert.Equal("https://api.example.test/hubs/borrowings", sent.Request.Url);
             Assert.Null(sent.Request.QueryString);
+        }
+
+        private sealed class Recorded : IDiagnosticContext
+        {
+            public Dictionary<string, object> Values { get; } = [];
+
+            public void Set(string propertyName, object value, bool destructureObjects = false) => Values[propertyName] = value;
+
+            public void SetException(Exception exception) { }
+        }
+
+        [Fact]
+        public void The_request_line_names_a_signed_in_user_by_id_only()
+        {
+            var context = new DefaultHttpContext
+            {
+                User = new ClaimsPrincipal(new ClaimsIdentity(
+                    [new Claim(ClaimTypes.NameIdentifier, "user-1"), new Claim(ClaimTypes.Name, "reader@example.test")], "test"))
+            };
+            var diagnostics = new Recorded();
+
+            ConsoleLogging.EnrichRequest(diagnostics, context);
+
+            Assert.Equal("user-1", Assert.Single(diagnostics.Values, value => value.Key == "UserId").Value);
+            Assert.Single(diagnostics.Values);
+        }
+
+        [Fact]
+        public void The_request_line_of_a_visitor_names_nobody()
+        {
+            var diagnostics = new Recorded();
+
+            ConsoleLogging.EnrichRequest(diagnostics, new DefaultHttpContext());
+
+            Assert.Empty(diagnostics.Values);
         }
 
         private static LogEventLevel LevelFor(string path, int status, Exception? exception = null)

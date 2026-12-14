@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Serilog;
 using Serilog.Events;
 using Serilog.Formatting.Compact;
@@ -17,5 +18,16 @@ namespace LibraryManagementSystem.Server.Logging
             exception is not null || http.Response.StatusCode >= 500 ? LogEventLevel.Error
             : http.Request.Path.StartsWithSegments("/health") ? LogEventLevel.Verbose
             : LogEventLevel.Information;
+
+        // Adds who asked to that line, as the account's id only: enough to follow one person's problem through the log
+        // without putting names or email addresses in it.
+        public static void EnrichRequest(IDiagnosticContext diagnostics, HttpContext http)
+        {
+            var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? http.User.FindFirstValue("sub");
+            if (userId is not null)
+            {
+                diagnostics.Set("UserId", userId);
+            }
+        }
     }
 }

@@ -1,7 +1,9 @@
 import { createBrowserRouter } from 'react-router';
+import type { RouteObject } from 'react-router';
 import { GuestOnly, RequireAdmin, RequireAuth, RequireStaff } from './auth/RouteGuards.tsx';
 import { AppLayout } from './components/layout/AppLayout.tsx';
 import { StudentLayout } from './components/layout/StudentLayout.tsx';
+import { ErrorPage } from './components/layout/ErrorPage.tsx';
 import { Page } from './components/layout/Page.tsx';
 import { AuditLogPage } from './pages/AuditLogPage.tsx';
 import { AuthorsPage } from './pages/AuthorsPage.tsx';
@@ -41,7 +43,7 @@ import { NewsListPage } from './pages/NewsListPage.tsx';
 import { NewsPage } from './pages/NewsPage.tsx';
 import { UsersPage } from './pages/UsersPage.tsx';
 
-export const router = createBrowserRouter([
+const routes: RouteObject[] = [
     // Public front door, open to guests and signed-in users alike.
     { path: '/welcome', element: <LandingPage /> },
     { path: '/welcome/news', element: <NewsListPage /> },
@@ -128,4 +130,7 @@ export const router = createBrowserRouter([
             { path: '/forgot-password', element: <ForgotPasswordPage /> },
         ],
     },
-]);
+];
+
+// One error page for every route: a crash anywhere below ends up here.
+export const router = createBrowserRouter([{ errorElement: <ErrorPage />, children: routes }]);
