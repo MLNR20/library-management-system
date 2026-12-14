@@ -12,7 +12,7 @@
   "dependencies": {
     "@firebase/app": "^0.16.2",
     "@firebase/auth": "^1.13.6",
-    "@hookform/resolvers": "^6.0.2",
+    "@hookform/resolvers": "^7.0.12",
     "@microsoft/signalr": "^10.0.11",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
