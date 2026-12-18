@@ -139,6 +139,17 @@ namespace LibraryManagementSystem.Server.Controllers
                 userId: user.Id,
                 userName: user.UserName);
 
+            // The role a new account starts with is recorded like one a librarian hands out, so the audit log says why.
+            if (result.RoleAssigned is { } role)
+            {
+                await audit.WriteAsync(
+                    AuditActions.RoleAssigned,
+                    target: $"{user.UserName}: {role}",
+                    details: $"Default role for a new {identity.Provider} account",
+                    userId: user.Id,
+                    userName: "system");
+            }
+
             var response = await BuildResponseAsync(user);
 
             return result.Created ? StatusCode(StatusCodes.Status201Created, response) : Ok(response);
