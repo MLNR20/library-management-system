@@ -1,6 +1,7 @@
 using System.Text;
 using LibraryManagementSystem.Server.Data;
 using LibraryManagementSystem.Server.Services.Auth.Interfaces;
+using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Identity;
 
 namespace LibraryManagementSystem.Server.Services.Auth
@@ -17,7 +18,8 @@ namespace LibraryManagementSystem.Server.Services.Auth
 
     public record ExternalSignInResult(ApplicationUser? User, bool Created, ExternalSignInFailure? Failure = null);
 
-    public class ExternalSignInService(UserManager<ApplicationUser> users, ILogger<ExternalSignInService> logger) : IExternalSignInService
+    public class ExternalSignInService(
+        UserManager<ApplicationUser> users, RoleManager<IdentityRole> roles, ILogger<ExternalSignInService> logger) : IExternalSignInService
     {
         public async Task<ExternalSignInResult> FindOrCreateAsync(ExternalIdentity identity, CancellationToken cancellationToken = default)
         {
@@ -63,9 +65,25 @@ namespace LibraryManagementSystem.Server.Services.Auth
 
             IdentityException.ThrowIfFailed(await users.CreateAsync(user));
             IdentityException.ThrowIfFailed(await users.AddLoginAsync(user, ToLoginInfo(identity)));
+            await AddToStudentRoleAsync(user);
             logger.LogInformation("Created user {UserId} from {Provider}", user.Id, identity.Provider);
 
             return new ExternalSignInResult(user, Created: true);
+        }
+
+        // New readers start as students, so they can borrow and reserve straight away; staff can change the role later. Only
+        // for a new account: someone who signs in again keeps whatever roles they have been given since. The role is created
+        // at startup, but an administrator may have deleted it, and that must not stop anyone from signing in.
+        private async Task AddToStudentRoleAsync(ApplicationUser user)
+        {
+            if (!await roles.RoleExistsAsync(AppRoles.Student))
+            {
+                logger.LogWarning("The {Role} role does not exist, so user {UserId} was created without a role", AppRoles.Student, user.Id);
+
+                return;
+            }
+
+            IdentityException.ThrowIfFailed(await users.AddToRoleAsync(user, AppRoles.Student));
         }
 
         private static UserLoginInfo ToLoginInfo(ExternalIdentity identity) =>
