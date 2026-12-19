@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Page } from '../components/layout/Page.tsx';
+import { EmptyState } from '../components/ui/EmptyState.tsx';
+import studyingIllustration from '../assets/illustrations/studying-bro.svg';
 import {
     bookReservationStatusBadges,
     bookReservationStatusLabels,
@@ -56,7 +58,23 @@ export function BookReturnsPage() {
             ) : reservations.isLoading ? (
                 <span className="loading loading-spinner" />
             ) : visible.length === 0 ? (
-                <p className="opacity-70">{onlyWaiting ? 'No returns are waiting for approval.' : 'There are no book reservations yet.'}</p>
+                <EmptyState
+                    image={studyingIllustration}
+                    large
+                    className="flex-1 justify-center"
+                    title={onlyWaiting ? 'No returns are waiting for approval' : 'There are no book reservations yet'}
+                    action={
+                        onlyWaiting ? (
+                            <button className="btn btn-primary btn-lg" onClick={() => setOnlyWaiting(false)}>
+                                See all reservations
+                            </button>
+                        ) : undefined
+                    }
+                >
+                    {onlyWaiting
+                        ? 'When a student asks to return a book, it appears here for you to approve.'
+                        : 'Reservations show up here once students begin reserving books.'}
+                </EmptyState>
             ) : (
                 <div className="overflow-x-auto rounded-box border border-base-300">
                     <table className="table">
