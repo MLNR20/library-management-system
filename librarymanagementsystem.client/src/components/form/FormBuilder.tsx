@@ -134,7 +134,7 @@ export function FormBuilder<TSchema extends z.ZodType<FieldValues, FieldValues>>
                         {cancelLabel}
                     </button>
                 )}
-                <button type="submit" className={`btn btn-primary ${fullWidthSubmit ? 'flex-1 [--size:calc(var(--size-field,0.25rem)*10+0.2rem)]' : ''}`} disabled={isSubmitting}>
+                <button type="submit" className={`btn btn-primary ${fullWidthSubmit ? 'flex-1 [--size:calc(var(--size-field,0.25rem)*10+0.4rem)]' : ''}`} disabled={isSubmitting}>
                     {isSubmitting && <span className="loading loading-spinner loading-sm" />}
                     {submitLabel}
                 </button>
