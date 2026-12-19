@@ -63,7 +63,7 @@ interface FormBuilderProps<TSchema extends z.ZodType<FieldValues, FieldValues>> 
     defaultValues?: DefaultValues<z.input<TSchema>>;
     onSubmit: (values: z.output<TSchema>) => void | Promise<void>;
     submitLabel?: string;
-    /** Auth-page layout: stretch a slightly taller submit button across the form and show formError above the fields. */
+    /** Auth-page layout: slightly taller text boxes and submit button, the button across the form and formError above the fields. */
     fullWidthSubmit?: boolean;
     onCancel?: () => void;
     cancelLabel?: string;
@@ -101,7 +101,8 @@ export function FormBuilder<TSchema extends z.ZodType<FieldValues, FieldValues>>
     return (
         <form
             noValidate
-            className="flex flex-col gap-4"
+            // On the auth pages the boxes are as tall as the submit button below.
+            className={`flex flex-col gap-4 ${fullWidthSubmit ? '[&_.input]:[--size:calc(var(--size-field,0.25rem)*10+0.4rem)]' : ''}`}
             onSubmit={handleSubmit(async values => {
                 await onSubmit(values);
                 if (resetOnSubmit) reset();
