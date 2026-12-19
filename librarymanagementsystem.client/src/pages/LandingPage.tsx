@@ -70,33 +70,36 @@ export function LandingPage() {
                 {/* The photo is public/hero-reading-room.webp (see .hero-photo in index.css). */}
                 <section className="hero-photo relative isolate text-white">
                     <div className="absolute inset-0 -z-10 bg-gradient-to-r from-black/80 via-black/55 to-black/20" aria-hidden="true" />
-                    <div className="flex min-h-[28rem] items-center px-6 py-20 md:min-h-[34rem] md:px-44 md:py-28">
-                        <div className="max-w-2xl">
-                            <span className="badge mb-4 border-white/30 bg-white/15 text-white">Welcome to Alexandria</span>
-                            <h1 className="text-4xl leading-tight font-extrabold tracking-tight sm:text-6xl">
-                                Every book,
-                                <br />
-                                right where you need it.
-                            </h1>
-                            <p className="mt-4 max-w-prose text-lg text-white/85">
-                                Search our collection, see what is available today and let the interactive map walk
-                                you to the exact shelf. No more wandering the aisles.
-                            </p>
-                            <div className="mt-8 flex flex-wrap gap-3">
-                                {user ? (
-                                    <Link to={home} className="btn btn-primary btn-lg">
-                                        Open the library
-                                    </Link>
-                                ) : (
-                                    <>
-                                        <Link to="/register" className="btn btn-primary btn-lg">
-                                            Get started
+                    <div className="flex min-h-[28rem] items-center py-20 md:min-h-[34rem] md:py-28">
+                        {/* The same width and side padding as the navbar, so the text starts under the logo. */}
+                        <div className="mx-auto w-full max-w-6xl px-4">
+                            <div className="max-w-2xl">
+                                <span className="badge mb-4 border-white/30 bg-white/15 text-white">Welcome to Alexandria</span>
+                                <h1 className="text-4xl leading-tight font-extrabold tracking-tight sm:text-6xl">
+                                    Every book,
+                                    <br />
+                                    right where you need it.
+                                </h1>
+                                <p className="mt-4 max-w-prose text-lg text-white/85">
+                                    Search our collection, see what is available today and let the interactive map walk
+                                    you to the exact shelf. No more wandering the aisles.
+                                </p>
+                                <div className="mt-8 flex flex-wrap gap-3">
+                                    {user ? (
+                                        <Link to={home} className="btn btn-primary btn-lg">
+                                            Open the library
                                         </Link>
-                                        <Link to="/login" className="btn btn-lg border-white/60 bg-transparent text-white hover:bg-white/15">
-                                            Sign in
-                                        </Link>
-                                    </>
-                                )}
+                                    ) : (
+                                        <>
+                                            <Link to="/register" className="btn btn-primary btn-lg">
+                                                Get started
+                                            </Link>
+                                            <Link to="/login" className="btn btn-lg border-white/60 bg-transparent text-white hover:bg-white/15">
+                                                Sign in
+                                            </Link>
+                                        </>
+                                    )}
+                                </div>
                             </div>
                         </div>
                     </div>
