@@ -63,13 +63,13 @@ interface FormBuilderProps<TSchema extends z.ZodType<FieldValues, FieldValues>> 
     defaultValues?: DefaultValues<z.input<TSchema>>;
     onSubmit: (values: z.output<TSchema>) => void | Promise<void>;
     submitLabel?: string;
-    /** Stretch the submit button across the form instead of keeping it at the right. */
+    /** Auth-page layout: stretch a slightly taller submit button across the form and show formError above the fields. */
     fullWidthSubmit?: boolean;
     onCancel?: () => void;
     cancelLabel?: string;
     /** Clear the form back to its default values after a successful submit. */
     resetOnSubmit?: boolean;
-    /** Error from the server (or elsewhere) shown above the buttons. */
+    /** Error from the server (or elsewhere), shown above the buttons, or above the fields with fullWidthSubmit. */
     formError?: string;
 }
 
@@ -107,6 +107,11 @@ export function FormBuilder<TSchema extends z.ZodType<FieldValues, FieldValues>>
                 if (resetOnSubmit) reset();
             })}
         >
+            {formError && fullWidthSubmit && (
+                <div role="alert" className="alert alert-error alert-soft">
+                    {formError}
+                </div>
+            )}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {fields.map(field => (
                     <FieldControl
@@ -118,7 +123,7 @@ export function FormBuilder<TSchema extends z.ZodType<FieldValues, FieldValues>>
                     />
                 ))}
             </div>
-            {formError && (
+            {formError && !fullWidthSubmit && (
                 <div role="alert" className="alert alert-error alert-soft">
                     {formError}
                 </div>
@@ -129,7 +134,7 @@ export function FormBuilder<TSchema extends z.ZodType<FieldValues, FieldValues>>
                         {cancelLabel}
                     </button>
                 )}
-                <button type="submit" className={`btn btn-primary ${fullWidthSubmit ? 'flex-1' : ''}`} disabled={isSubmitting}>
+                <button type="submit" className={`btn btn-primary ${fullWidthSubmit ? 'flex-1 [--size:calc(var(--size-field,0.25rem)*10+0.2rem)]' : ''}`} disabled={isSubmitting}>
                     {isSubmitting && <span className="loading loading-spinner loading-sm" />}
                     {submitLabel}
                 </button>

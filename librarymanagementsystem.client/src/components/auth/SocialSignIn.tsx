@@ -58,7 +58,7 @@ export function SocialSignIn({ onError, redirectTo }: SocialSignInProps) {
             <div className="divider my-2 text-xs opacity-70">or</div>
             <div className="flex flex-col gap-2">
                 {providers.map(({ id, label, icon }) => (
-                    <button key={id} type="button" className="btn btn-outline" disabled={busy !== undefined} onClick={() => signIn(id)}>
+                    <button key={id} type="button" className="btn btn-outline [--size:calc(var(--size-field,0.25rem)*10+0.2rem)]" disabled={busy !== undefined} onClick={() => signIn(id)}>
                         {busy === id ? <span className="loading loading-spinner loading-sm" /> : icon}
                         Continue with {label}
                     </button>
