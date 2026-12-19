@@ -11,8 +11,9 @@ export function SiteNavbar() {
     useLightTheme();
 
     return (
-        <header className="navbar sticky top-0 z-30 border-b border-base-300 bg-base-100/90 backdrop-blur">
-            <div className="mx-auto flex w-full max-w-6xl items-center gap-2 px-2">
+        <header className="navbar sticky top-0 z-30 border-b border-base-300 bg-base-100/90 px-0 backdrop-blur">
+            {/* The same width and side padding as the sections of the public pages, so their edges line up. */}
+            <div className="mx-auto flex w-full max-w-6xl items-center gap-2 px-4">
                 <Link to="/welcome" className="flex-1">
                     <Brand className="text-2xl" />
                 </Link>
