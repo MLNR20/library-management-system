@@ -119,30 +119,28 @@ export function useTableAvailability(date: string) {
 const AVAILABILITY_WINDOW_DAYS = 7;
 
 /**
- * What is taken on each of `days` (consecutive local yyyy-MM-dd), by day. A day is missing until its week has loaded.
- * Refreshed every 30 seconds, like the single day.
+ * What `url` says is taken on each of `days` (consecutive local yyyy-MM-dd), by day. A day is missing until its week has
+ * loaded. Refreshed every 30 seconds, like the single day.
  */
-export function useTableAvailabilityDays(days: string[]) {
+export function useAvailabilityDays<T extends { startUtc: string; endUtc: string }>(key: readonly string[], url: string, days: string[]) {
     const weeks: string[][] = [];
     for (let i = 0; i < days.length; i += AVAILABILITY_WINDOW_DAYS) weeks.push(days.slice(i, i + AVAILABILITY_WINDOW_DAYS));
 
     const results = useQueries({
         queries: weeks.map(week => ({
-            queryKey: [...reservationsKey, 'availability', week[0], week.length],
+            queryKey: [...key, 'availability', week[0], week.length],
             queryFn: async () => {
                 const from = new Date(`${week[0]}T00:00`);
                 const to = new Date(`${week[week.length - 1]}T00:00`);
                 to.setDate(to.getDate() + 1);
-                const response = await api.get<TableBusySlot[]>('/table-reservations/availability', {
-                    params: { from: from.toISOString(), to: to.toISOString() },
-                });
+                const response = await api.get<T[]>(url, { params: { from: from.toISOString(), to: to.toISOString() } });
                 return response.data;
             },
             refetchInterval: 30 * 1000,
         })),
     });
 
-    const byDay = new Map<string, TableBusySlot[]>();
+    const byDay = new Map<string, T[]>();
     weeks.forEach((week, index) => {
         const slots = results[index].data;
         if (!slots) return;
@@ -155,6 +153,9 @@ export function useTableAvailabilityDays(days: string[]) {
     });
     return { byDay, isError: results.some(result => result.isError) };
 }
+
+export const useTableAvailabilityDays = (days: string[]) =>
+    useAvailabilityDays<TableBusySlot>(reservationsKey, '/table-reservations/availability', days);
 
 /** The first of `slots` (one table's or one room's) with the given status that overlaps the local `from`–`to` range on `date`, if any. */
 export function findOverlap<T extends { startUtc: string; endUtc: string; status: ReservationStatus }>(

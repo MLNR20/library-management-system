@@ -4,6 +4,7 @@ import {
     useCancelRoomReservation,
     useRequestRoomReservation,
     useRoomAvailability,
+    useRoomAvailabilityDays,
     useRoomReservations,
 } from '../api/rooms.ts';
 import { tableHooks } from '../api/tables.ts';
@@ -13,6 +14,15 @@ import { ReservationRequestPage } from '../components/tables/ReservationRequestP
 function useRoomSlots(date: string) {
     const availability = useRoomAvailability(date);
     return { data: availability.data?.map(slot => ({ ...slot, rowId: slot.sectionId })), isError: availability.isError };
+}
+
+/** The same over several days, for the daily timeline. */
+function useRoomDaySlots(days: string[]) {
+    const availability = useRoomAvailabilityDays(days);
+    const byDay = new Map(
+        [...availability.byDay].map(([day, slots]) => [day, slots.map(slot => ({ ...slot, rowId: slot.sectionId }))]),
+    );
+    return { byDay, isError: availability.isError };
 }
 
 /** Students file a request for a whole reading room; it only holds the room once a librarian approves it. */
@@ -35,6 +45,7 @@ export function StudentRoomsPage() {
                     return {
                         id: section.id,
                         name: section.name,
+                        detail: `${section.floorName} · ${inRoom.length} tables, ${seats} seats`,
                         title: `${section.name} · ${section.floorName} · ${inRoom.length} tables, ${seats} seats`,
                     };
                 }),
@@ -43,6 +54,8 @@ export function StudentRoomsPage() {
 
     return (
         <ReservationRequestPage
+            rooms={rows}
+            useAvailabilityDays={useRoomDaySlots}
             title="Reserve a reading room"
             description="Ask for a whole reading room, for a group or an event. A librarian has to approve your request, and an approved room holds its tables too."
             noun="reading room"
