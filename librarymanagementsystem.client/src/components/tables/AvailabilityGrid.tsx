@@ -1,9 +1,5 @@
 import { ReservationStatus, reservationStatusLabels } from '../../api/tables.ts';
-
-/** The hours the grid shows, in the viewer's local time. */
-const DAY_START_HOUR = 8;
-const DAY_END_HOUR = 22;
-const HOURS = Array.from({ length: DAY_END_HOUR - DAY_START_HOUR + 1 }, (_, i) => DAY_START_HOUR + i);
+import { DAY_END_HOUR, DAY_START_HOUR, HOURS, percentOf, percentOfHour } from './timeScale.ts';
 
 const timeFormatter = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
 
@@ -39,13 +35,6 @@ interface Props {
     to: string;
     selectedId: string;
     onSelect: (id: string) => void;
-}
-
-/** Position of an instant on the grid, as a percentage of the visible hours (clamped to the grid). */
-function percentOf(instant: Date, date: string) {
-    const dayStart = new Date(`${date}T00:00`).getTime() + DAY_START_HOUR * 3600000;
-    const span = (DAY_END_HOUR - DAY_START_HOUR) * 3600000;
-    return Math.min(100, Math.max(0, ((instant.getTime() - dayStart) / span) * 100));
 }
 
 /** When each table or room is taken on one day. Green is free; amber is requested; red is held. */
@@ -88,7 +77,7 @@ export function AvailabilityGrid({ rows, slots, isError, emptyText, footnote, da
                                     <span
                                         key={hour}
                                         className="absolute -translate-x-1/2"
-                                        style={{ left: `${((hour - DAY_START_HOUR) / (DAY_END_HOUR - DAY_START_HOUR)) * 100}%` }}
+                                        style={{ left: `${percentOfHour(hour)}%` }}
                                     >
                                         {hour}:00
                                     </span>
@@ -119,7 +108,7 @@ export function AvailabilityGrid({ rows, slots, isError, emptyText, footnote, da
                                                         key={hour}
                                                         aria-hidden="true"
                                                         className="absolute inset-y-0 border-l border-base-content/10"
-                                                        style={{ left: `${((hour - DAY_START_HOUR) / (DAY_END_HOUR - DAY_START_HOUR)) * 100}%` }}
+                                                        style={{ left: `${percentOfHour(hour)}%` }}
                                                     />
                                                 ))}
 
