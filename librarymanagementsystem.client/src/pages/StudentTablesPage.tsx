@@ -1,10 +1,12 @@
 import { useMemo } from 'react';
+import { isReadingRoomModel, sectionHooks } from '../api/resources.ts';
 import {
     tableHooks,
     useCancelReservation,
     useRequestReservation,
     useReservations,
     useTableAvailability,
+    useTableAvailabilityDays,
 } from '../api/tables.ts';
 import { ReservationRequestPage } from '../components/tables/ReservationRequestPage.tsx';
 
@@ -14,9 +16,19 @@ function useTableSlots(date: string) {
     return { data: availability.data?.map(slot => ({ ...slot, rowId: slot.tableId })), isError: availability.isError };
 }
 
+/** The same over several days, for the daily timeline. */
+function useTableDaySlots(days: string[]) {
+    const availability = useTableAvailabilityDays(days);
+    const byDay = new Map(
+        [...availability.byDay].map(([day, slots]) => [day, slots.map(slot => ({ ...slot, rowId: slot.tableId }))]),
+    );
+    return { byDay, isError: availability.isError };
+}
+
 /** Students file a request for a table; it only holds the table once a librarian approves it. */
 export function StudentTablesPage() {
     const tables = tableHooks.useList();
+    const sections = sectionHooks.useList();
     const reservations = useReservations();
     const request = useRequestReservation();
     const cancel = useCancelReservation();
@@ -34,8 +46,25 @@ export function StudentTablesPage() {
         [tableList],
     );
 
+    const sectionList = sections.data;
+    const rooms = useMemo(() => {
+        const active = (tableList ?? []).filter(table => table.isActive);
+        const readingRooms = (sectionList ?? []).filter(section => isReadingRoomModel(section.model));
+        const groups = readingRooms.map(room => ({
+            id: room.id,
+            name: room.name,
+            detail: room.floorName,
+            tables: active.filter(table => table.sectionId === room.id),
+        }));
+        const elsewhere = active.filter(table => !readingRooms.some(room => room.id === table.sectionId));
+        if (elsewhere.length > 0) groups.push({ id: 'elsewhere', name: 'Other tables', detail: 'Not in a reading room', tables: elsewhere });
+        return groups;
+    }, [tableList, sectionList]);
+
     return (
         <ReservationRequestPage
+            rooms={rooms}
+            useAvailabilityDays={useTableDaySlots}
             title="Reserve a table"
             description="Ask for a table in a reading room. A librarian has to approve your request before the table is yours."
             noun="table"

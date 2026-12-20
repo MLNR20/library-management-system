@@ -6,14 +6,24 @@ import { Modal } from '../ui/Modal.tsx';
 import { findOverlap, MAX_RESERVATION_HOURS, ReservationStatus } from '../../api/tables.ts';
 import { getErrorMessage } from '../../lib/api.ts';
 import { AvailabilityGrid } from './AvailabilityGrid.tsx';
+import { DailyTimeline } from './DailyTimeline.tsx';
+import { RoomTableList } from './RoomTableList.tsx';
+import type { RoomGroup } from './RoomTableList.tsx';
 import type { AvailabilityRow, AvailabilitySlot } from './AvailabilityGrid.tsx';
 import { MyReservations } from './MyReservations.tsx';
 import type { ReservationItem } from './ReservationCard.tsx';
 
-const todayLocal = () => {
-    const now = new Date();
-    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+/** The local day `daysAhead` days from now, as yyyy-MM-dd. */
+const localDay = (daysAhead: number) => {
+    const day = new Date();
+    day.setDate(day.getDate() + daysAhead);
+    return new Date(day.getTime() - day.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
+
+const todayLocal = () => localDay(0);
+
+/** Dates on the daily timeline at a time. */
+const TIMELINE_DAYS = 31;
 
 /** What a student asks for, whether a table or a whole room. */
 export interface ReservationBody {
@@ -26,6 +36,10 @@ export interface ReservationBody {
 }
 
 interface Props {
+    /** Given, the page lists these rooms on the left and offers a daily timeline of the chosen table beside the month. */
+    rooms?: RoomGroup[];
+    /** What is taken on each of several days (a hook; needed with `rooms`). */
+    useAvailabilityDays?: (days: string[]) => { byDay: Map<string, AvailabilitySlot[]>; isError: boolean };
     title: string;
     description: string;
     /** What is being reserved, lower case with its article, e.g. "table" / "reading room". */
@@ -52,6 +66,9 @@ interface Props {
     cancelError: Error | null;
 }
 
+/** For pages without a timeline, so a hook is still called on every render. */
+const useNoDays = () => ({ byDay: new Map<string, AvailabilitySlot[]>(), isError: false });
+
 /**
  * Students file a request for a table or a room; it only holds it once a librarian approves it. A calendar picks the
  * day, the grid shows what is taken that day, and the request form opens in a modal.
@@ -68,6 +85,7 @@ export function ReservationRequestPage(props: Props) {
     const [sent, setSent] = useState(false);
     const [formOpen, setFormOpen] = useState(false);
     const [tab, setTab] = useState<'request' | 'mine'>('request');
+    const [view, setView] = useState<'daily' | 'monthly'>('daily');
     const attempt = useRef<{ signature: string; key: string } | null>(null);
 
     const availability = props.useAvailability(date);
@@ -87,7 +105,19 @@ export function ReservationRequestPage(props: Props) {
         mineByDay.set(key, counts);
     }
 
+    const daily = props.rooms !== undefined && view === 'daily';
+    // The timeline shows the 31 days, counted from today, that hold the chosen one; there is no limit on booking ahead.
+    const daysAhead = date ? Math.round((Date.parse(`${date}T00:00`) - Date.parse(`${todayLocal()}T00:00`)) / 86400000) : 0;
+    const firstShown = Math.max(0, Math.floor(daysAhead / TIMELINE_DAYS) * TIMELINE_DAYS);
+    const timelineDays = daily ? Array.from({ length: TIMELINE_DAYS }, (_, i) => localDay(firstShown + i)) : [];
+    const useDays = props.useAvailabilityDays ?? useNoDays;
+    const days = useDays(timelineDays);
+    // Until a table is picked, the timeline shows the first one listed.
+    const shownId = targetId || props.rooms?.find(room => room.tables.length > 0)?.tables[0].id || '';
+    const shownName = props.rows.find(row => row.id === shownId)?.name;
+
     const openForm = () => {
+        if (props.rooms) setTargetId(shownId);
         setError(undefined);
         setSent(false);
         setFormOpen(true);
@@ -132,6 +162,52 @@ export function ReservationRequestPage(props: Props) {
         );
     };
 
+    const monthCalendar = (
+        <CellCalendar
+            value={date || todayLocal()}
+            min={todayLocal()}
+            onSelect={setDate}
+            renderDay={key => {
+                const counts = mineByDay.get(key);
+                if (!counts) return null;
+                // Green is approved, amber is still waiting for a librarian; the same colours as the grid and the badges.
+                return (
+                    <>
+                        {counts.approved > 0 && <span className="badge badge-success badge-sm">{counts.approved} approved</span>}
+                        {counts.pending > 0 && <span className="badge badge-warning badge-sm">{counts.pending} waiting</span>}
+                    </>
+                );
+            }}
+            // Beside the rooms, the button sits next to the view drop-down instead.
+            actions={
+                props.rooms ? undefined : (
+                    <button type="button" className="btn btn-primary btn-sm" onClick={openForm}>
+                        New request
+                    </button>
+                )
+            }
+            legend={
+                <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs" aria-label="Legend">
+                    <li className="flex items-center gap-1.5">
+                        <span className="badge badge-success badge-xs" /> Approved
+                    </li>
+                    <li className="flex items-center gap-1.5">
+                        <span className="badge badge-warning badge-xs" /> Waiting for approval
+                    </li>
+                    <li className="flex items-center gap-1.5">
+                        <span className="inline-block size-3.5 rounded-full bg-purple-600" /> Today
+                    </li>
+                    <li className="flex items-center gap-1.5">
+                        <span className="inline-block size-3.5 border-2 border-purple-600" /> Chosen day
+                    </li>
+                    <li className="flex items-center gap-1.5">
+                        <span className="inline-block size-3.5 border border-base-content/40 bg-base-content/10" /> Past day (can't be chosen)
+                    </li>
+                </ul>
+            }
+        />
+    );
+
     return (
         <Page title={props.title} description={props.description}>
             <div role="tablist" className="tabs tabs-border mb-6 border-b border-base-300" aria-label={props.title}>
@@ -163,48 +239,94 @@ export function ReservationRequestPage(props: Props) {
                             Request sent. Follow it under {props.myHeading} while a librarian decides.
                         </div>
                     )}
-                    <div>
-                        <CellCalendar
-                            value={date}
-                            min={todayLocal()}
-                            onSelect={setDate}
-                            renderDay={key => {
-                                const counts = mineByDay.get(key);
-                                if (!counts) return null;
-                                // Green is approved, amber is still waiting for a librarian; the same colours as the grid and the badges.
-                                return (
+                    {props.rooms ? (
+                        <div className="grid gap-4 lg:grid-cols-[19rem_minmax(0,1fr)]">
+                            <div className="flex min-w-0 flex-col gap-4">
+                                {daily && (
+                                    <CellCalendar
+                                        // Follows the chosen day into another month.
+                                        key={date.slice(0, 7)}
+                                        compact
+                                        value={date || todayLocal()}
+                                        min={todayLocal()}
+                                        onSelect={setDate}
+                                        renderDay={key => {
+                                            const counts = mineByDay.get(key);
+                                            if (!counts) return null;
+                                            return (
+                                                <span className="flex gap-0.5">
+                                                    {counts.approved > 0 && (
+                                                        <span className="size-1.5 rounded-full bg-success">
+                                                            <span className="sr-only">{counts.approved} approved</span>
+                                                        </span>
+                                                    )}
+                                                    {counts.pending > 0 && (
+                                                        <span className="size-1.5 rounded-full bg-warning">
+                                                            <span className="sr-only">{counts.pending} waiting</span>
+                                                        </span>
+                                                    )}
+                                                </span>
+                                            );
+                                        }}
+                                    />
+                                )}
+                                <RoomTableList rooms={props.rooms} selectedId={shownId} onSelect={setTargetId} emptyText={props.emptyText} />
+                            </div>
+
+                            <div className="flex min-w-0 flex-col gap-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex flex-wrap items-center gap-3">
+                                        <select
+                                            className="select select-sm w-32"
+                                            aria-label="Calendar view"
+                                            value={view}
+                                            onChange={e => setView(e.target.value === 'monthly' ? 'monthly' : 'daily')}
+                                        >
+                                            <option value="daily">Daily</option>
+                                            <option value="monthly">Monthly</option>
+                                        </select>
+                                        {daily && shownName && <h3 className="text-lg font-bold">{shownName}</h3>}
+                                    </div>
+                                    <button type="button" className="btn btn-primary btn-sm" onClick={openForm}>
+                                        New request
+                                    </button>
+                                </div>
+
+                                {daily ? (
                                     <>
-                                        {counts.approved > 0 && <span className="badge badge-success badge-sm">{counts.approved} approved</span>}
-                                        {counts.pending > 0 && <span className="badge badge-warning badge-sm">{counts.pending} waiting</span>}
+                                        <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs" aria-label="Legend">
+                                            <li className="flex items-center gap-1.5">
+                                                <span className="inline-block size-3 rounded-sm bg-success/20" /> Free
+                                            </li>
+                                            <li className="flex items-center gap-1.5">
+                                                <span className="inline-block size-3 rounded-sm bg-error" /> Reserved
+                                            </li>
+                                            <li className="flex items-center gap-1.5">
+                                                <span className="inline-block size-3 rounded-sm bg-warning" /> Waiting for approval
+                                            </li>
+                                        </ul>
+                                        {shownId ? (
+                                            <DailyTimeline
+                                                days={timelineDays}
+                                                rowId={shownId}
+                                                name={shownName ?? noun}
+                                                slotsByDay={days.byDay}
+                                                isError={days.isError}
+                                                date={date}
+                                                onSelectDay={setDate}
+                                            />
+                                        ) : (
+                                            <p className="opacity-70">{props.emptyText}</p>
+                                        )}
                                     </>
-                                );
-                            }}
-                            actions={
-                                <button type="button" className="btn btn-primary btn-sm" onClick={openForm}>
-                                    New request
-                                </button>
-                            }
-                            legend={
-                                <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs" aria-label="Legend">
-                                    <li className="flex items-center gap-1.5">
-                                        <span className="badge badge-success badge-xs" /> Approved
-                                    </li>
-                                    <li className="flex items-center gap-1.5">
-                                        <span className="badge badge-warning badge-xs" /> Waiting for approval
-                                    </li>
-                                    <li className="flex items-center gap-1.5">
-                                        <span className="inline-block size-3.5 rounded-full bg-purple-600" /> Today
-                                    </li>
-                                    <li className="flex items-center gap-1.5">
-                                        <span className="inline-block size-3.5 border-2 border-purple-600" /> Chosen day
-                                    </li>
-                                    <li className="flex items-center gap-1.5">
-                                        <span className="inline-block size-3.5 border border-base-content/40 bg-base-content/10" /> Past day (can't be chosen)
-                                    </li>
-                                </ul>
-                            }
-                        />
-                    </div>
+                                ) : (
+                                    monthCalendar
+                                )}
+                            </div>
+                        </div>
+                    ) : (
+                        monthCalendar
+                    )}
                 </div>
             )}
 

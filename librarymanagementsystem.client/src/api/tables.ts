@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api.ts';
 import { createCrudHooks } from '../lib/crud.ts';
 import { bookingsKey } from './dashboard.ts';
@@ -109,6 +109,47 @@ export function useTableAvailability(date: string) {
         },
         refetchInterval: 30 * 1000,
     });
+}
+
+/** The most days one availability request may cover (mirrors MaxAvailabilityWindow on the server). */
+const AVAILABILITY_WINDOW_DAYS = 7;
+
+/**
+ * What is taken on each of `days` (consecutive local yyyy-MM-dd), by day. A day is missing until its week has loaded.
+ * Refreshed every 30 seconds, like the single day.
+ */
+export function useTableAvailabilityDays(days: string[]) {
+    const weeks: string[][] = [];
+    for (let i = 0; i < days.length; i += AVAILABILITY_WINDOW_DAYS) weeks.push(days.slice(i, i + AVAILABILITY_WINDOW_DAYS));
+
+    const results = useQueries({
+        queries: weeks.map(week => ({
+            queryKey: [...reservationsKey, 'availability', week[0], week.length],
+            queryFn: async () => {
+                const from = new Date(`${week[0]}T00:00`);
+                const to = new Date(`${week[week.length - 1]}T00:00`);
+                to.setDate(to.getDate() + 1);
+                const response = await api.get<TableBusySlot[]>('/table-reservations/availability', {
+                    params: { from: from.toISOString(), to: to.toISOString() },
+                });
+                return response.data;
+            },
+            refetchInterval: 30 * 1000,
+        })),
+    });
+
+    const byDay = new Map<string, TableBusySlot[]>();
+    weeks.forEach((week, index) => {
+        const slots = results[index].data;
+        if (!slots) return;
+        for (const day of week) {
+            const start = new Date(`${day}T00:00`);
+            const end = new Date(start);
+            end.setDate(end.getDate() + 1);
+            byDay.set(day, slots.filter(slot => new Date(slot.startUtc) < end && new Date(slot.endUtc) > start));
+        }
+    });
+    return { byDay, isError: results.some(result => result.isError) };
 }
 
 /** The first of `slots` (one table's or one room's) with the given status that overlaps the local `from`–`to` range on `date`, if any. */
