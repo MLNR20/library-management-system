@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace LibraryManagementSystem.Server.Tests.Services
 {
-    public class FirebaseAccountRemovalTests
+    public class AccountDeactivationServiceTests
     {
         private readonly RecordingAudit audit = new();
 
@@ -30,10 +30,8 @@ namespace LibraryManagementSystem.Server.Tests.Services
         }
 
         // One account and its sign-in providers, which is all the removal reads.
-        private sealed class OneUserStore(params UserLoginInfo[] logins) : IUserLoginStore<ApplicationUser>
+        private sealed class OneUserStore(ApplicationUser user, params UserLoginInfo[] logins) : IUserLoginStore<ApplicationUser>
         {
-            private readonly ApplicationUser user = new() { Id = "u1", UserName = "grace", Email = "grace@example.test" };
-
             public Task<ApplicationUser?> FindByIdAsync(string userId, CancellationToken cancellationToken) =>
                 Task.FromResult(userId == user.Id ? user : null);
 
@@ -45,9 +43,9 @@ namespace LibraryManagementSystem.Server.Tests.Services
             public Task<string?> GetUserNameAsync(ApplicationUser user, CancellationToken cancellationToken) => Task.FromResult(user.UserName);
             public Task SetUserNameAsync(ApplicationUser user, string? userName, CancellationToken cancellationToken) => throw new NotSupportedException();
             public Task<string?> GetNormalizedUserNameAsync(ApplicationUser user, CancellationToken cancellationToken) => throw new NotSupportedException();
-            public Task SetNormalizedUserNameAsync(ApplicationUser user, string? normalizedName, CancellationToken cancellationToken) => throw new NotSupportedException();
+            public Task SetNormalizedUserNameAsync(ApplicationUser user, string? normalizedName, CancellationToken cancellationToken) => Task.CompletedTask;
             public Task<IdentityResult> CreateAsync(ApplicationUser user, CancellationToken cancellationToken) => throw new NotSupportedException();
-            public Task<IdentityResult> UpdateAsync(ApplicationUser user, CancellationToken cancellationToken) => throw new NotSupportedException();
+            public Task<IdentityResult> UpdateAsync(ApplicationUser user, CancellationToken cancellationToken) => Task.FromResult(IdentityResult.Success);
             public Task<IdentityResult> DeleteAsync(ApplicationUser user, CancellationToken cancellationToken) => throw new NotSupportedException();
             public Task<ApplicationUser?> FindByNameAsync(string normalizedUserName, CancellationToken cancellationToken) => throw new NotSupportedException();
             public Task AddLoginAsync(ApplicationUser user, UserLoginInfo login, CancellationToken cancellationToken) => throw new NotSupportedException();
@@ -55,13 +53,54 @@ namespace LibraryManagementSystem.Server.Tests.Services
             public Task<ApplicationUser?> FindByLoginAsync(string loginProvider, string providerKey, CancellationToken cancellationToken) => throw new NotSupportedException();
         }
 
-        private Task RemoveAsync(IFirebaseUsers firebase, params UserLoginInfo[] logins) =>
-            new FirebaseAccountRemoval(
+        private readonly ApplicationUser account = new() { Id = "u1", UserName = "grace", Email = "grace@example.test" };
+
+        private AccountDeactivationService ServiceFor(IFirebaseUsers firebase, params UserLoginInfo[] logins) =>
+            new(
                 firebase,
                 new UserManager<ApplicationUser>(
-                    new OneUserStore(logins), null!, null!, null!, null!, null!, null!, null!, NullLogger<UserManager<ApplicationUser>>.Instance),
+                    new OneUserStore(account, logins), null!, null!, null!, null!, null!, null!, null!, NullLogger<UserManager<ApplicationUser>>.Instance),
                 audit,
-                NullLogger<FirebaseAccountRemoval>.Instance).RemoveAsync("u1");
+                NullLogger<AccountDeactivationService>.Instance);
+
+        private Task RemoveAsync(IFirebaseUsers firebase, params UserLoginInfo[] logins) =>
+            ServiceFor(firebase, logins).RemoveFromFirebaseAsync("u1");
+
+        [Fact]
+        public async Task Deactivating_turns_the_account_off_and_removes_it_from_Firebase()
+        {
+            var firebase = new FakeFirebaseUsers(found: 1);
+
+            Assert.True(await ServiceFor(firebase, Google).SetActiveAsync("u1", false));
+
+            Assert.False(account.IsActive);
+            Assert.Single(firebase.Calls);
+            Assert.Equal([AuditActions.UserDeactivated, AuditActions.UserRemovedFromFirebase], audit.Actions);
+        }
+
+        [Fact]
+        public async Task Activating_leaves_Firebase_alone()
+        {
+            var firebase = new FakeFirebaseUsers(found: 1);
+            account.IsActive = false;
+
+            Assert.True(await ServiceFor(firebase, Google).SetActiveAsync("u1", true));
+
+            Assert.True(account.IsActive);
+            Assert.Empty(firebase.Calls);
+            Assert.Equal([AuditActions.UserActivated], audit.Actions);
+        }
+
+        [Fact]
+        public async Task An_unknown_account_is_reported_as_missing()
+        {
+            var firebase = new FakeFirebaseUsers(found: 1);
+
+            Assert.False(await ServiceFor(firebase).SetActiveAsync("nobody", false));
+
+            Assert.Empty(firebase.Calls);
+            Assert.Empty(audit.Actions);
+        }
 
         [Fact]
         public async Task The_account_is_looked_up_by_email_and_provider_and_the_removal_is_audited()

@@ -15,7 +15,7 @@ namespace LibraryManagementSystem.Server.Controllers
     [Authorize(Roles = AppRoles.Administrator)]
     [Route("api/users")]
     public class UsersController(
-        IUserRoleService userRoles, IAuditService audit, IFirebaseAccountRemoval firebaseRemoval) : ControllerBase
+        IUserRoleService userRoles, IAuditService audit, IAccountDeactivationService deactivation) : ControllerBase
     {
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<UserRolesDto>>> GetAll(CancellationToken cancellationToken) =>
@@ -103,29 +103,18 @@ namespace LibraryManagementSystem.Server.Controllers
             }
         }
 
-        // Activates or deactivates the account; only active users can borrow books. Deactivating also removes the account
-        // from Firebase.
+        // Activates or deactivates the account; only active users can borrow books. See AccountDeactivationService.
         [HttpPut("{id}/active")]
         public async Task<ActionResult<UserRolesDto>> SetActive(string id, SetUserActiveRequest request, CancellationToken cancellationToken)
         {
-            var user = await userRoles.SetActiveAsync(id, request.IsActive, cancellationToken);
-            if (user is null)
+            if (!await deactivation.SetActiveAsync(id, request.IsActive))
             {
                 return NotFound();
             }
 
-            await audit.WriteAsync(
-                request.IsActive ? AuditActions.UserActivated : AuditActions.UserDeactivated,
-                target: user.User.UserName,
-                cancellationToken: cancellationToken);
+            var user = await userRoles.GetUserRolesAsync(id, cancellationToken);
 
-            // Also when it was already deactivated, so that a removal that failed can be tried again.
-            if (!request.IsActive)
-            {
-                await firebaseRemoval.RemoveAsync(id);
-            }
-
-            return Ok(user);
+            return user is null ? NotFound() : Ok(user);
         }
 
         // One audit row per role that was actually granted or revoked.

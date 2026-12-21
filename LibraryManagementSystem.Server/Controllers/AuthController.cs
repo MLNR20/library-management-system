@@ -25,7 +25,7 @@ namespace LibraryManagementSystem.Server.Controllers
         IAuditService audit,
         IFirebaseTokenValidator firebase,
         IExternalSignInService externalSignIn,
-        IFirebaseAccountRemoval firebaseRemoval,
+        IAccountDeactivationService deactivation,
         ILogger<AuthController> logger) : ControllerBase
     {
         [AllowAnonymous]
@@ -125,7 +125,7 @@ namespace LibraryManagementSystem.Server.Controllers
                     // The popup has just made a Firebase user, which a deactivated account must not be left with.
                     if (await userManager.FindByEmailAsync(identity.Email!) is { IsActive: false } deactivated)
                     {
-                        await firebaseRemoval.RemoveAsync(deactivated.Id, "system");
+                        await deactivation.RemoveFromFirebaseAsync(deactivated.Id, "system");
                     }
 
                     await audit.WriteAsync(AuditActions.LoginFailed, success: false, target: identity.Email, details: $"{identity.Provider}: email already has a password account");
@@ -136,7 +136,7 @@ namespace LibraryManagementSystem.Server.Controllers
             // The popup has just made them a new Firebase user; take it away again.
             if (!user.IsActive)
             {
-                await firebaseRemoval.RemoveAsync(user.Id, "system");
+                await deactivation.RemoveFromFirebaseAsync(user.Id, "system");
             }
 
             if (!user.IsActive || await userManager.IsLockedOutAsync(user))

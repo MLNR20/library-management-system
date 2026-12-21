@@ -179,7 +179,7 @@ try
     // Deactivated accounts are removed from Firebase too, which needs Firebase:ServiceAccount.
     builder.Services.AddSingleton<IFirebaseUsers>(services =>
         new FirebaseUsers(services.GetRequiredService<IOptions<FirebaseSettings>>().Value));
-    builder.Services.AddScoped<IFirebaseAccountRemoval, FirebaseAccountRemoval>();
+    builder.Services.AddScoped<IAccountDeactivationService, AccountDeactivationService>();
 
     builder.Services.AddSingleton<ITokenService, TokenService>();
     builder.Services.AddScoped<ISessionService, SessionService>();

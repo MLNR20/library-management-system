@@ -6,19 +6,44 @@ using Microsoft.AspNetCore.Identity;
 
 namespace LibraryManagementSystem.Server.Services.Auth
 {
-    // Called when an account is deactivated, and whenever a deactivated one tries Google sign-in again (the popup makes a
-    // new Firebase user each time). Anything that deletes accounts must call this first, while the logins still exist.
-    // Reactivating needs nothing: the next Google sign-in recreates the Firebase user and matches the same account.
-    public class FirebaseAccountRemoval(
+    // Deactivating an account, and keeping it out of Firebase. A Google sign-in makes a new Firebase user each time, so
+    // that sign-in removes it again. Anything that deletes accounts must call RemoveFromFirebaseAsync first, while the
+    // logins still exist. Reactivating needs nothing: the next Google sign-in matches the same account.
+    public class AccountDeactivationService(
         IFirebaseUsers firebase,
         UserManager<ApplicationUser> users,
         IAuditService audit,
-        ILogger<FirebaseAccountRemoval> logger) : IFirebaseAccountRemoval
+        ILogger<AccountDeactivationService> logger) : IAccountDeactivationService
     {
         private static readonly TimeSpan TimeLimit = TimeSpan.FromSeconds(10);
 
-        // No cancellation token from the request: once the account is deactivated, a closed browser must not stop this.
-        public async Task RemoveAsync(string userId, string? actorName = null)
+        // No cancellation token from the request: once the account is deactivated, a closed browser must not stop the rest.
+        public async Task<bool> SetActiveAsync(string userId, bool isActive)
+        {
+            var user = await users.FindByIdAsync(userId);
+            if (user is null)
+            {
+                return false;
+            }
+
+            if (user.IsActive != isActive)
+            {
+                user.IsActive = isActive;
+                IdentityException.ThrowIfFailed(await users.UpdateAsync(user));
+            }
+
+            await audit.WriteAsync(isActive ? AuditActions.UserActivated : AuditActions.UserDeactivated, target: user.UserName);
+
+            // Also when it was already deactivated, so that a removal that failed can be tried again.
+            if (!isActive)
+            {
+                await RemoveFromFirebaseAsync(userId);
+            }
+
+            return true;
+        }
+
+        public async Task RemoveFromFirebaseAsync(string userId, string? actorName = null)
         {
             var user = await users.FindByIdAsync(userId);
             if (user is null)
