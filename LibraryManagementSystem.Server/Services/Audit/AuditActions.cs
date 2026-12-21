@@ -41,6 +41,7 @@ namespace LibraryManagementSystem.Server.Services.Audit
 
         public const string UserActivated = "User.Activated";
         public const string UserDeactivated = "User.Deactivated";
+        public const string UserRemovedFromFirebase = "User.RemovedFromFirebase";
 
         // Catalogue changes are recorded by AuditSaveChangesInterceptor as "{Entity}.Created|Updated|Deleted".
     }

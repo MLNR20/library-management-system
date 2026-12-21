@@ -64,6 +64,7 @@ These are optional, added under **Environment** on the service:
 | `Seed__SampleCatalogue` | `true` only if you want the sample books, rooms and tables |
 | `Email__Host`, `Email__Port`, `Email__UserName`, `Email__Password`, `Email__FromAddress` | For password-reset email. Without `Email__Host` nothing is sent, and the log only notes that |
 | `Firebase__ProjectId` and `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID` | Only for Google sign-in. The `VITE_` values are built into the website, so redeploy after changing them |
+| `Firebase__ServiceAccount` | Removes deactivated accounts from Firebase. A secret. See "Google sign-in" |
 | `Sentry__Dsn` | Server errors. See "Health checks, logs and alerts". Empty means off |
 | `VITE_SENTRY_DSN` | Website crashes. Same section. Built into the website, so redeploy after changing it |
 | `Reminders__SubscriptionWarnDays` | Default `30`: how many days before a subscription ends its holder gets one warning |
@@ -74,6 +75,11 @@ Leave `VITE_API_BASE_URL` unset: the website and the API share one address.
 
 Only if you use it: in the Firebase console, add the `onrender.com` domain under
 **Authentication > Settings > Authorized domains**.
+
+Deactivating an account also removes it from Firebase Authentication, which needs a service account key: in the console,
+open **Project settings > Service accounts > Generate new private key**, and set the contents of the downloaded file as
+`Firebase__ServiceAccount` on Render. Locally, set `Firebase__ServiceAccount` in `.env` to the path of the file. Never
+commit the key. Without it accounts are still deactivated, and the audit log records that Firebase was not changed.
 
 ## 4. First administrator
 

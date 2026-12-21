@@ -176,6 +176,10 @@ try
     builder.Services.AddSingleton<IFirebaseTokenValidator>(services =>
         new FirebaseTokenValidator(services.GetRequiredService<IOptions<FirebaseSettings>>().Value.ProjectId));
     builder.Services.AddScoped<IExternalSignInService, ExternalSignInService>();
+    // Deactivated accounts are removed from Firebase too, which needs Firebase:ServiceAccount.
+    builder.Services.AddSingleton<IFirebaseUsers>(services =>
+        new FirebaseUsers(services.GetRequiredService<IOptions<FirebaseSettings>>().Value));
+    builder.Services.AddScoped<IFirebaseAccountRemoval, FirebaseAccountRemoval>();
 
     builder.Services.AddSingleton<ITokenService, TokenService>();
     builder.Services.AddScoped<ISessionService, SessionService>();

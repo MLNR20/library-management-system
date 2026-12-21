@@ -1,6 +1,7 @@
 using LibraryManagementSystem.Server.Dtos.Roles;
 using LibraryManagementSystem.Server.Services.Audit;
 using LibraryManagementSystem.Server.Services.Audit.Interfaces;
+using LibraryManagementSystem.Server.Services.Auth.Interfaces;
 using LibraryManagementSystem.Server.Services.Roles.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
@@ -13,7 +14,8 @@ namespace LibraryManagementSystem.Server.Controllers
     [ApiController]
     [Authorize(Roles = AppRoles.Administrator)]
     [Route("api/users")]
-    public class UsersController(IUserRoleService userRoles, IAuditService audit) : ControllerBase
+    public class UsersController(
+        IUserRoleService userRoles, IAuditService audit, IFirebaseAccountRemoval firebaseRemoval) : ControllerBase
     {
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<UserRolesDto>>> GetAll(CancellationToken cancellationToken) =>
@@ -101,7 +103,8 @@ namespace LibraryManagementSystem.Server.Controllers
             }
         }
 
-        // Activates or deactivates the account; only active users can borrow books.
+        // Activates or deactivates the account; only active users can borrow books. Deactivating also removes the account
+        // from Firebase.
         [HttpPut("{id}/active")]
         public async Task<ActionResult<UserRolesDto>> SetActive(string id, SetUserActiveRequest request, CancellationToken cancellationToken)
         {
@@ -115,6 +118,12 @@ namespace LibraryManagementSystem.Server.Controllers
                 request.IsActive ? AuditActions.UserActivated : AuditActions.UserDeactivated,
                 target: user.User.UserName,
                 cancellationToken: cancellationToken);
+
+            // Also when it was already deactivated, so that a removal that failed can be tried again.
+            if (!request.IsActive)
+            {
+                await firebaseRemoval.RemoveAsync(id);
+            }
 
             return Ok(user);
         }

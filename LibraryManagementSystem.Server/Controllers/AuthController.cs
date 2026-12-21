@@ -25,6 +25,7 @@ namespace LibraryManagementSystem.Server.Controllers
         IAuditService audit,
         IFirebaseTokenValidator firebase,
         IExternalSignInService externalSignIn,
+        IFirebaseAccountRemoval firebaseRemoval,
         ILogger<AuthController> logger) : ControllerBase
     {
         [AllowAnonymous]
@@ -121,11 +122,23 @@ namespace LibraryManagementSystem.Server.Controllers
                     return Problem(statusCode: StatusCodes.Status400BadRequest, title: "That account did not share an email address, so it cannot be used here.");
 
                 case ExternalSignInFailure.EmailInUse:
+                    // The popup has just made a Firebase user, which a deactivated account must not be left with.
+                    if (await userManager.FindByEmailAsync(identity.Email!) is { IsActive: false } deactivated)
+                    {
+                        await firebaseRemoval.RemoveAsync(deactivated.Id, "system");
+                    }
+
                     await audit.WriteAsync(AuditActions.LoginFailed, success: false, target: identity.Email, details: $"{identity.Provider}: email already has a password account");
                     return Problem(statusCode: StatusCodes.Status409Conflict, title: "An account with this email already exists. Sign in with your user name and password instead.");
             }
 
             var user = result.User!;
+            // The popup has just made them a new Firebase user; take it away again.
+            if (!user.IsActive)
+            {
+                await firebaseRemoval.RemoveAsync(user.Id, "system");
+            }
+
             if (!user.IsActive || await userManager.IsLockedOutAsync(user))
             {
                 await audit.WriteAsync(AuditActions.LoginFailed, success: false, target: user.UserName, details: $"{identity.Provider}: account unavailable", userId: user.Id, userName: user.UserName);
