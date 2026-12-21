@@ -22,5 +22,9 @@ services:
       # Six hours, so the overdue check does not keep a free Neon database awake.
       - key: Borrowing__PenaltyCheckSeconds
         value: "21600"
+      # Asks the database something every 4 minutes so that Neon does not pause it (see DEPLOY.md, "Free plan limits").
+      # "0" turns this off.
+      - key: DatabaseKeepAlive__Seconds
+        value: "240"
       - key: ReverseProxy__Hops
         value: "1"

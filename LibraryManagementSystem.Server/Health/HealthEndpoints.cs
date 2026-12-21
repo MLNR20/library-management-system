@@ -35,7 +35,12 @@ namespace LibraryManagementSystem.Server.Health
                 .AddJobCheck(JobNames.OverduePenalties, provider => TimeSpan.FromMinutes(5)
                     + 2 * TimeSpan.FromSeconds(provider.GetRequiredService<IOptions<BorrowingSettings>>().Value.PenaltyCheckSeconds))
                 .AddJobCheck(JobNames.DueReminders, _ => RemindersSilence)
-                .AddJobCheck(JobNames.SubscriptionWarnings, _ => RemindersSilence);
+                .AddJobCheck(JobNames.SubscriptionWarnings, _ => RemindersSilence)
+                // Two missed pings and a minute to run. Switched off, it is never overdue.
+                .AddJobCheck(JobNames.DatabaseKeepAlive, provider =>
+                    provider.GetRequiredService<IOptions<DatabaseKeepAliveSettings>>().Value.Seconds is > 0 and var seconds
+                        ? TimeSpan.FromMinutes(1) + 2 * TimeSpan.FromSeconds(seconds)
+                        : TimeSpan.MaxValue);
 
             return services;
         }

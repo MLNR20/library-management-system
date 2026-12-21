@@ -113,7 +113,7 @@ else.
 over once it can reach the database, so a wrong connection string leaves the old version running. The catch: while Neon is
 down Render sees the API as unhealthy too. If that causes restarts you do not want, use `/health/live` instead.
 
-`/health/jobs` lists `overdue-penalties`, `due-reminders` and `subscription-warnings`. A job turns unhealthy when its
+`/health/jobs` lists `overdue-penalties`, `due-reminders`, `subscription-warnings` and `database-keep-alive`. A job turns unhealthy when its
 last run failed, or when it has been silent too long (two penalty checks, or 26 hours for the other two). It stays that
 way until the job next succeeds or the API restarts. Do not give this address to Render: a failed reminder run should
 send you an email, not block a deploy.
@@ -159,6 +159,10 @@ deploy's commit.
   Overdue penalties and reminders only run while it is awake.
 - **Penalty checks:** the overdue check queries the database. Every 60 seconds (the default) keeps Neon from pausing
   and uses up its free compute allowance. At `21600`, penalties shown can be up to six hours old.
+- **Keeping the database awake:** `DatabaseKeepAlive__Seconds` (`240` in `render.yaml`) stops Neon from pausing while
+  the API is awake. Neon Free includes 100 CU-hours a month, about 400 hours at its smallest size, so a database awake
+  all month (about 730 hours) is stopped by Neon around day 17 until the next month. Set it to `0` to let the database
+  pause, or use a paid Neon plan.
 - **News images:** they are saved in `/app/Uploads` and are lost on restart or redeploy. To keep them, use a paid
   instance with a persistent disk mounted there, and check that an upload succeeds afterwards.
 - **Email:** free services block ports 25, 465 and 587. Use a provider that accepts another port, such as 2525.

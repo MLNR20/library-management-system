@@ -81,6 +81,11 @@ try
     builder.Services.AddProblemDetails(options =>
         options.CustomizeProblemDetails = context => context.ProblemDetails.Extensions["requestId"] = context.HttpContext.TraceIdentifier);
     builder.Services.AddApiHealthChecks();
+    builder.Services.AddOptions<DatabaseKeepAliveSettings>()
+        .BindConfiguration(DatabaseKeepAliveSettings.SectionName)
+        .Validate(settings => settings.Seconds is 0 or (>= 30 and <= 3600), "DatabaseKeepAlive:Seconds must be 0 (off) or 30 to 3600.")
+        .ValidateOnStart();
+    builder.Services.AddHostedService<DatabaseKeepAliveService>();
     builder.Services.AddExceptionHandler<UniqueConstraintExceptionHandler>();
     builder.Services.AddExceptionHandler<ConflictExceptionHandler>();
     builder.Services.AddExceptionHandler<IdentityExceptionHandler>();
