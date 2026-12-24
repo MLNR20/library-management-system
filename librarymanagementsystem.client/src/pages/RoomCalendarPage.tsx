@@ -191,129 +191,135 @@ export function RoomCalendarPage() {
                 ))}
             </div>
 
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                    <button className="btn btn-sm btn-square" aria-label={`Previous ${period}`} onClick={() => step(-1)}>
-                        ‹
-                    </button>
-                    <button className="btn btn-sm" onClick={() => selectDate(today)}>
-                        Today
-                    </button>
-                    <button className="btn btn-sm btn-square" aria-label={`Next ${period}`} onClick={() => step(1)}>
-                        ›
-                    </button>
-                    <h2 className="ml-2 text-lg font-semibold">{heading}</h2>
-                </div>
-                <ul className="flex flex-wrap gap-3 text-xs opacity-80" aria-label="Legend">
-                    {Object.values(ReservationStatus).map(status => (
-                        <li key={status} className="flex items-center gap-1.5">
-                            <span className={`h-2.5 w-2.5 rounded-full ${dotStyles[status]}`} />
-                            {reservationStatusLabels[status]}
-                        </li>
-                    ))}
-                </ul>
-            </div>
-
-            {reservations.isLoading ? (
-                <span className="loading loading-spinner" />
-            ) : reservations.isError ? (
-                <div role="alert" className="alert alert-error alert-soft">
-                    Could not load the reservations: {getErrorMessage(reservations.error)}
-                </div>
-            ) : view === 'day' ? null : (
-                <div className="overflow-x-auto">
-                    <div className="grid min-w-[44rem] grid-cols-7 overflow-hidden rounded-box border border-base-300">
-                        {weekdays.map(name => (
-                            <div key={name} className="border-b border-base-300 bg-base-200 px-2 py-1.5 text-xs font-semibold uppercase opacity-70">
-                                {name}
-                            </div>
-                        ))}
-                        {days.map(day => {
-                            const key = dayKey(day);
-                            const list = byDay.get(key) ?? [];
-                            const inMonth = view === 'week' || day.getMonth() === month.getMonth();
-                            const isSelected = key === selectedDay;
-                            return (
-                                <div
-                                    key={key}
-                                    className={`flex min-h-[7.4rem] flex-col gap-1 border-b border-r border-base-300 p-1.5 ${inMonth ? '' : 'bg-base-200/50'} ${isSelected ? 'ring-2 ring-primary ring-inset' : ''}`}
-                                >
-                                    <button
-                                        className={`self-start rounded-full px-1.5 text-sm ${key === todayKey ? 'bg-primary font-semibold text-primary-content' : inMonth ? '' : 'opacity-40'}`}
-                                        onClick={() => setSelectedDay(key)}
-                                        aria-label={`Show ${dayFormatter.format(day)}`}
-                                    >
-                                        {day.getDate()}
-                                    </button>
-                                    {list.slice(0, view === 'week' ? list.length : CHIPS_PER_DAY).map(reservation => (
-                                        <button
-                                            key={reservation.id}
-                                            className={`truncate rounded border-l-4 px-1.5 py-0.5 text-left text-xs ${chipStyles[reservation.status]}`}
-                                            title={`${reservation.roomName} · ${reservation.userName} · ${reservationStatusLabels[reservation.status]}`}
-                                            onClick={() => {
-                                                setSelectedDay(key);
-                                                openReservation(reservation);
-                                            }}
-                                        >
-                                            <span className="font-semibold">{timeFormatter.format(new Date(reservation.startUtc))}</span>{' '}
-                                            {reservation.roomName} · {reservation.userName}
-                                        </button>
-                                    ))}
-                                    {view === 'month' && list.length > CHIPS_PER_DAY && (
-                                        <button className="link self-start text-xs opacity-70" onClick={() => setSelectedDay(key)}>
-                                            +{list.length - CHIPS_PER_DAY} more
-                                        </button>
-                                    )}
-                                </div>
-                            );
-                        })}
+            {/* Calendar on the left (8 of 12) and the selected day on the right (4), stacked on narrower screens.
+                The daily view has no calendar, so its list takes the full width. */}
+            <div className={view === 'day' ? 'flex flex-col' : 'grid items-start gap-6 xl:grid-cols-12'}>
+                <div className={view === 'day' ? '' : 'min-w-0 xl:col-span-8'}>
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2">
+                            <button className="btn btn-sm btn-square" aria-label={`Previous ${period}`} onClick={() => step(-1)}>
+                                ‹
+                            </button>
+                            <button className="btn btn-sm" onClick={() => selectDate(today)}>
+                                Today
+                            </button>
+                            <button className="btn btn-sm btn-square" aria-label={`Next ${period}`} onClick={() => step(1)}>
+                                ›
+                            </button>
+                            <h2 className="ml-2 text-lg font-semibold">{heading}</h2>
+                        </div>
+                        <ul className="flex flex-wrap gap-3 text-xs opacity-80" aria-label="Legend">
+                            {Object.values(ReservationStatus).map(status => (
+                                <li key={status} className="flex items-center gap-1.5">
+                                    <span className={`h-2.5 w-2.5 rounded-full ${dotStyles[status]}`} />
+                                    {reservationStatusLabels[status]}
+                                </li>
+                            ))}
+                        </ul>
                     </div>
-                </div>
-            )}
 
-            {/* Everything on the selected day, with the decisions to hand */}
-            <section className={`flex flex-col gap-3 ${view === 'day' ? '' : 'mt-6'}`} aria-label="Selected day">
-                {/* The daily view is this list alone, already headed by the date above */}
-                {view !== 'day' && <h2 className="text-lg font-semibold">{dayFormatter.format(selectedDate)}</h2>}
-                {selected.length === 0 ? (
-                    <p className="opacity-70">No reservations on this day.</p>
-                ) : (
-                    <ul className="flex flex-col gap-2">
-                        {selected.map(reservation => (
-                            <li key={reservation.id} className={`flex flex-wrap items-center justify-between gap-3 rounded-box border-l-4 p-3 ${chipStyles[reservation.status]}`}>
-                                <button className="flex flex-col text-left" onClick={() => openReservation(reservation)}>
-                                    <span className="font-semibold">
-                                        {formatReservationTime(reservation.startUtc, reservation.endUtc)} · {reservation.roomName}
-                                    </span>
-                                    <span className="text-sm opacity-80">
-                                        {reservation.userName}
-                                        {reservation.note && ` — ${reservation.note}`}
-                                    </span>
-                                </button>
-                                <div className="flex items-center gap-2">
-                                    <span className={`badge ${reservationStatusBadges[reservation.status]}`}>{reservationStatusLabels[reservation.status]}</span>
-                                    {reservation.status === ReservationStatus.Pending && (
-                                        <>
-                                            <button className="btn btn-success btn-sm" disabled={approve.isPending} onClick={() => decideApprove(reservation)}>
-                                                Approve
-                                            </button>
+                    {reservations.isLoading ? (
+                        <span className="loading loading-spinner" />
+                    ) : reservations.isError ? (
+                        <div role="alert" className="alert alert-error alert-soft">
+                            Could not load the reservations: {getErrorMessage(reservations.error)}
+                        </div>
+                    ) : view === 'day' ? null : (
+                        <div className="overflow-x-auto">
+                            <div className="grid min-w-[36rem] grid-cols-7 overflow-hidden rounded-box border border-base-300">
+                                {weekdays.map(name => (
+                                    <div key={name} className="border-b border-base-300 bg-base-200 px-2 py-1.5 text-xs font-semibold uppercase opacity-70">
+                                        {name}
+                                    </div>
+                                ))}
+                                {days.map(day => {
+                                    const key = dayKey(day);
+                                    const list = byDay.get(key) ?? [];
+                                    const inMonth = view === 'week' || day.getMonth() === month.getMonth();
+                                    const isSelected = key === selectedDay;
+                                    return (
+                                        <div
+                                            key={key}
+                                            className={`flex min-h-[8.6rem] flex-col gap-1 border-b border-r border-base-300 p-1.5 ${inMonth ? '' : 'bg-base-200/50'} ${isSelected ? 'ring-2 ring-primary ring-inset' : ''}`}
+                                        >
                                             <button
-                                                className="btn btn-outline btn-error btn-sm"
-                                                onClick={() => {
-                                                    openReservation(reservation);
-                                                    setRejecting(true);
-                                                }}
+                                                className={`self-start rounded-full px-1.5 text-sm ${key === todayKey ? 'bg-primary font-semibold text-primary-content' : inMonth ? '' : 'opacity-40'}`}
+                                                onClick={() => setSelectedDay(key)}
+                                                aria-label={`Show ${dayFormatter.format(day)}`}
                                             >
-                                                Reject
+                                                {day.getDate()}
                                             </button>
-                                        </>
-                                    )}
-                                </div>
-                            </li>
-                        ))}
-                    </ul>
-                )}
-            </section>
+                                            {list.slice(0, view === 'week' ? list.length : CHIPS_PER_DAY).map(reservation => (
+                                                <button
+                                                    key={reservation.id}
+                                                    className={`truncate rounded border-l-4 px-1.5 py-0.5 text-left text-xs ${chipStyles[reservation.status]}`}
+                                                    title={`${reservation.roomName} · ${reservation.userName} · ${reservationStatusLabels[reservation.status]}`}
+                                                    onClick={() => {
+                                                        setSelectedDay(key);
+                                                        openReservation(reservation);
+                                                    }}
+                                                >
+                                                    <span className="font-semibold">{timeFormatter.format(new Date(reservation.startUtc))}</span>{' '}
+                                                    {reservation.roomName} · {reservation.userName}
+                                                </button>
+                                            ))}
+                                            {view === 'month' && list.length > CHIPS_PER_DAY && (
+                                                <button className="link self-start text-xs opacity-70" onClick={() => setSelectedDay(key)}>
+                                                    +{list.length - CHIPS_PER_DAY} more
+                                                </button>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
+                </div>
+
+                {/* Everything on the selected day, with the decisions to hand */}
+                <section className={`flex min-w-0 flex-col gap-3 ${view === 'day' ? '' : 'xl:col-span-4'}`} aria-label="Selected day">
+                    {/* The daily view is this list alone, already headed by the date above */}
+                    {view !== 'day' && <h2 className="text-lg font-semibold">{dayFormatter.format(selectedDate)}</h2>}
+                    {selected.length === 0 ? (
+                        <p className="opacity-70">No reservations on this day.</p>
+                    ) : (
+                        <ul className="flex flex-col gap-2">
+                            {selected.map(reservation => (
+                                <li key={reservation.id} className={`flex flex-wrap items-center justify-between gap-3 rounded-box border-l-4 p-3 ${chipStyles[reservation.status]}`}>
+                                    <button className="flex flex-col text-left" onClick={() => openReservation(reservation)}>
+                                        <span className="font-semibold">
+                                            {formatReservationTime(reservation.startUtc, reservation.endUtc)} · {reservation.roomName}
+                                        </span>
+                                        <span className="text-sm opacity-80">
+                                            {reservation.userName}
+                                            {reservation.note && ` — ${reservation.note}`}
+                                        </span>
+                                    </button>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className={`badge ${reservationStatusBadges[reservation.status]}`}>{reservationStatusLabels[reservation.status]}</span>
+                                        {reservation.status === ReservationStatus.Pending && (
+                                            <>
+                                                <button className="btn btn-success btn-sm" disabled={approve.isPending} onClick={() => decideApprove(reservation)}>
+                                                    Approve
+                                                </button>
+                                                <button
+                                                    className="btn btn-outline btn-error btn-sm"
+                                                    onClick={() => {
+                                                        openReservation(reservation);
+                                                        setRejecting(true);
+                                                    }}
+                                                >
+                                                    Reject
+                                                </button>
+                                            </>
+                                        )}
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </section>
+            </div>
 
             <Modal open={open !== null} title="Room reservation" onClose={closeReservation} className="max-w-md">
                 {open && (
