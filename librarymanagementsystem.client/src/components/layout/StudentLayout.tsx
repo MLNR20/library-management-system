@@ -13,7 +13,7 @@ export function StudentLayout() {
 
     return (
         <div className="flex min-h-screen flex-col">
-            <header className="navbar sticky top-0 z-30 flex-wrap gap-2 border-b border-base-300 bg-base-100">
+            <header className="navbar sticky top-0 z-30 flex-wrap gap-2 border-b border-base-300 bg-base-100 px-4">
                 <div className="flex-none px-2">
                     <Brand className="text-xl" />
                 </div>
