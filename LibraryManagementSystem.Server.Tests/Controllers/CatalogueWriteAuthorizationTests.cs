@@ -22,7 +22,10 @@ namespace LibraryManagementSystem.Server.Tests.Controllers
             typeof(RowsController),
             typeof(SectionsController),
             typeof(ContactsController),
-            typeof(AnnouncementsController)
+            typeof(AnnouncementsController),
+            typeof(TablesController),
+            typeof(NewsController),
+            typeof(FaqsController)
         ];
 
         [Theory]

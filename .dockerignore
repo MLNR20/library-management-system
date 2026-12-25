@@ -16,6 +16,7 @@ LibraryManagementSystem.Server/wwwroot/
 **/appsettings.Development.json
 **/appsettings.*.local.json
 **/secrets.json
+**/*firebase-adminsdk*.json
 **/.env
 **/.env.*
 LibraryManagementSystem.Server/Uploads/

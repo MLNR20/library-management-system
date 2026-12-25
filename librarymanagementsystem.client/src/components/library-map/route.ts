@@ -2,7 +2,7 @@ import { PLANK, SHELF_DEPTH, SHELF_WIDTH, TIER_HEIGHT } from '../../lib/libraryL
 import type { FloorLayout, ShelfLayout } from '../../lib/libraryLayout.ts';
 import { buildGrid, findPath } from '../../lib/pathfinding.ts';
 import type { Box, Point2 } from '../../lib/pathfinding.ts';
-import { STAIR_EDGE, STAIR_LANDING, entrancePoint, flightFrame, furnitureRects, stairGeometry } from './floorPlan.ts';
+import { STAIR_EDGE, STAIR_LANDING, WEST_EXTENSION, entrancePoint, flightFrame, furnitureRects, stairGeometry } from './floorPlan.ts';
 
 export type Point3 = [number, number, number];
 
@@ -101,10 +101,16 @@ function planRoute(
 
     for (let index = 0; index <= targetIndex; index++) {
         const floor = floors[index];
+        // The grid is centred on the hall, so it is widened on both sides and the strip beyond the east wall blocked off.
+        const beyondEastWall: Box = { x: width / 2 + WEST_EXTENSION / 2, z: 0, hx: WEST_EXTENSION / 2, hz: depth / 2 };
         const grid = buildGrid(
-            width,
+            width + WEST_EXTENSION * 2,
             depth,
-            [...floor.shelves.map(shelf => shelfBox(shelf, shelf.x, shelf.z)), ...furnitureRects(width, floor.level === 0, floor.wings, storey)],
+            [
+                ...floor.shelves.map(shelf => shelfBox(shelf, shelf.x, shelf.z)),
+                ...furnitureRects(width, floor.level === 0, floor.wings, storey),
+                beyondEastWall,
+            ],
             CLEARANCE,
             0.25,
         );

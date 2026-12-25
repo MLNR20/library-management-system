@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { hash01 } from '../../lib/libraryLayout.ts';
-import { DOOR_HALF } from './floorPlan.ts';
+import { DOOR_HALF, westEdge } from './floorPlan.ts';
 
 // Things that dress up the hall and its tables: vases of flowers and potted plants.
 
@@ -166,17 +166,18 @@ interface PlantsProps extends SeeThrough {
 /** Potted plants in the corners of the hall and beside the doors. */
 export function Plants({ hall, seeThrough }: PlantsProps) {
     const east = hall / 2;
+    const west = westEdge(hall);
     const aroundDoor = DOOR_HALF + 0.9;
 
     return (
         <group>
-            <Planter position={[-hall / 2 + 0.6, 0, -hall / 2 + 0.6]} seed="corner-nw" seeThrough={seeThrough} />
+            <Planter position={[west + 0.6, 0, -hall / 2 + 0.6]} seed="corner-nw" seeThrough={seeThrough} />
             <Planter position={[east - 0.6, 0, -hall / 2 + 0.6]} seed="corner-ne" seeThrough={seeThrough} />
             <Planter position={[east - 0.6, 0, hall / 2 - 0.6]} seed="corner-se" seeThrough={seeThrough} />
-            <Planter position={[-hall / 2 + 0.6, 0, hall / 2 - 0.6]} seed="corner-sw" seeThrough={seeThrough} />
+            <Planter position={[west + 0.6, 0, hall / 2 - 0.6]} seed="corner-sw" seeThrough={seeThrough} />
             {[-1, 1].map(side => (
                 <group key={side}>
-                    <Planter position={[-hall / 2 + 0.55, 0, side * aroundDoor]} seed={`west-door${side}`} seeThrough={seeThrough} />
+                    <Planter position={[west + 0.55, 0, side * aroundDoor]} seed={`west-door${side}`} seeThrough={seeThrough} />
                     <Planter position={[side * aroundDoor, 0, -hall / 2 + 0.6]} seed={`north-door${side}`} seeThrough={seeThrough} />
                     <Planter position={[side * aroundDoor, 0, hall / 2 - 0.6]} seed={`south-door${side}`} seeThrough={seeThrough} />
                 </group>

@@ -7,6 +7,7 @@ namespace LibraryManagementSystem.Server.Health
         public const string OverduePenalties = "overdue-penalties";
         public const string DueReminders = "due-reminders";
         public const string SubscriptionWarnings = "subscription-warnings";
+        public const string DatabaseKeepAlive = "database-keep-alive";
     }
 
     // How each background job's last run went. Kept in memory: every job runs once at startup, so a restart fills it in

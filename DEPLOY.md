@@ -64,6 +64,7 @@ These are optional, added under **Environment** on the service:
 | `Seed__SampleCatalogue` | `true` only if you want the sample books, rooms and tables |
 | `Email__Host`, `Email__Port`, `Email__UserName`, `Email__Password`, `Email__FromAddress` | For password-reset email. Without `Email__Host` nothing is sent, and the log only notes that |
 | `Firebase__ProjectId` and `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID` | Only for Google sign-in. The `VITE_` values are built into the website, so redeploy after changing them |
+| `Firebase__ServiceAccount` | Removes deactivated accounts from Firebase. A secret. See "Google sign-in" |
 | `Sentry__Dsn` | Server errors. See "Health checks, logs and alerts". Empty means off |
 | `VITE_SENTRY_DSN` | Website crashes. Same section. Built into the website, so redeploy after changing it |
 | `Reminders__SubscriptionWarnDays` | Default `30`: how many days before a subscription ends its holder gets one warning |
@@ -74,6 +75,11 @@ Leave `VITE_API_BASE_URL` unset: the website and the API share one address.
 
 Only if you use it: in the Firebase console, add the `onrender.com` domain under
 **Authentication > Settings > Authorized domains**.
+
+Deactivating an account also removes it from Firebase Authentication, which needs a service account key: in the console,
+open **Project settings > Service accounts > Generate new private key**, and set the contents of the downloaded file as
+`Firebase__ServiceAccount` on Render. Locally, set `Firebase__ServiceAccount` in `.env` to the path of the file. Never
+commit the key. Without it accounts are still deactivated, and the audit log records that Firebase was not changed.
 
 ## 4. First administrator
 
@@ -107,7 +113,7 @@ else.
 over once it can reach the database, so a wrong connection string leaves the old version running. The catch: while Neon is
 down Render sees the API as unhealthy too. If that causes restarts you do not want, use `/health/live` instead.
 
-`/health/jobs` lists `overdue-penalties`, `due-reminders` and `subscription-warnings`. A job turns unhealthy when its
+`/health/jobs` lists `overdue-penalties`, `due-reminders`, `subscription-warnings` and `database-keep-alive`. A job turns unhealthy when its
 last run failed, or when it has been silent too long (two penalty checks, or 26 hours for the other two). It stays that
 way until the job next succeeds or the API restarts. Do not give this address to Render: a failed reminder run should
 send you an email, not block a deploy.
@@ -153,6 +159,10 @@ deploy's commit.
   Overdue penalties and reminders only run while it is awake.
 - **Penalty checks:** the overdue check queries the database. Every 60 seconds (the default) keeps Neon from pausing
   and uses up its free compute allowance. At `21600`, penalties shown can be up to six hours old.
+- **Keeping the database awake:** `DatabaseKeepAlive__Seconds` (`240` in `render.yaml`) stops Neon from pausing while
+  the API is awake. Neon Free includes 100 CU-hours a month, about 400 hours at its smallest size, so a database awake
+  all month (about 730 hours) is stopped by Neon around day 17 until the next month. Set it to `0` to let the database
+  pause, or use a paid Neon plan.
 - **News images:** they are saved in `/app/Uploads` and are lost on restart or redeploy. To keep them, use a paid
   instance with a persistent disk mounted there, and check that an upload succeeds afterwards.
 - **Email:** free services block ports 25, 465 and 587. Use a provider that accepts another port, such as 2525.

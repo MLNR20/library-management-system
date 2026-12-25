@@ -20,7 +20,7 @@ export interface RoleRequest {
 export const roleHooks = createCrudHooks<Role, RoleRequest>('roles');
 
 export interface UserWithRoles {
-    user: AuthUser;
+    user: AuthUser & { isActive: boolean };
     roles: string[];
 }
 
@@ -38,6 +38,16 @@ export function useSetUserRoles() {
         mutationFn: async ({ userId, roleNames }) =>
             (await api.put<UserWithRoles>(`/users/${userId}/roles`, { roleNames })).data,
         // Role changes show up in the audit log too.
+        onSuccess: () => queryClient.invalidateQueries(),
+    });
+}
+
+/** Deactivating also removes the account from Firebase. */
+export function useSetUserActive() {
+    const queryClient = useQueryClient();
+    return useMutation<UserWithRoles, Error, { userId: string; isActive: boolean }>({
+        mutationFn: async ({ userId, isActive }) =>
+            (await api.put<UserWithRoles>(`/users/${userId}/active`, { isActive })).data,
         onSuccess: () => queryClient.invalidateQueries(),
     });
 }

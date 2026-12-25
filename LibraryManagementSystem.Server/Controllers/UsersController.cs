@@ -1,6 +1,7 @@
 using LibraryManagementSystem.Server.Dtos.Roles;
 using LibraryManagementSystem.Server.Services.Audit;
 using LibraryManagementSystem.Server.Services.Audit.Interfaces;
+using LibraryManagementSystem.Server.Services.Auth.Interfaces;
 using LibraryManagementSystem.Server.Services.Roles.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
@@ -13,7 +14,8 @@ namespace LibraryManagementSystem.Server.Controllers
     [ApiController]
     [Authorize(Roles = AppRoles.Administrator)]
     [Route("api/users")]
-    public class UsersController(IUserRoleService userRoles, IAuditService audit) : ControllerBase
+    public class UsersController(
+        IUserRoleService userRoles, IAuditService audit, IAccountDeactivationService deactivation) : ControllerBase
     {
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<UserRolesDto>>> GetAll(CancellationToken cancellationToken) =>
@@ -101,22 +103,18 @@ namespace LibraryManagementSystem.Server.Controllers
             }
         }
 
-        // Activates or deactivates the account; only active users can borrow books.
+        // Activates or deactivates the account; only active users can borrow books. See AccountDeactivationService.
         [HttpPut("{id}/active")]
         public async Task<ActionResult<UserRolesDto>> SetActive(string id, SetUserActiveRequest request, CancellationToken cancellationToken)
         {
-            var user = await userRoles.SetActiveAsync(id, request.IsActive, cancellationToken);
-            if (user is null)
+            if (!await deactivation.SetActiveAsync(id, request.IsActive))
             {
                 return NotFound();
             }
 
-            await audit.WriteAsync(
-                request.IsActive ? AuditActions.UserActivated : AuditActions.UserDeactivated,
-                target: user.User.UserName,
-                cancellationToken: cancellationToken);
+            var user = await userRoles.GetUserRolesAsync(id, cancellationToken);
 
-            return Ok(user);
+            return user is null ? NotFound() : Ok(user);
         }
 
         // One audit row per role that was actually granted or revoked.

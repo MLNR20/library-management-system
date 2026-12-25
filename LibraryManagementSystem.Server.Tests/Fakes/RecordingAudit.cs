@@ -9,11 +9,16 @@ namespace LibraryManagementSystem.Server.Tests.Fakes
     {
         public ConcurrentQueue<string> Actions { get; } = new();
 
+        public ConcurrentQueue<Entry> Entries { get; } = new();
+
+        public sealed record Entry(string Action, string? Target, string? Details, string? UserId, string? UserName);
+
         public Task WriteAsync(
             string action, bool success = true, string? target = null, string? details = null,
             string? userId = null, string? userName = null, CancellationToken cancellationToken = default)
         {
             Actions.Enqueue(action);
+            Entries.Enqueue(new Entry(action, target, details, userId, userName));
 
             return Task.CompletedTask;
         }

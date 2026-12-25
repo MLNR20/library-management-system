@@ -63,13 +63,13 @@ interface FormBuilderProps<TSchema extends z.ZodType<FieldValues, FieldValues>> 
     defaultValues?: DefaultValues<z.input<TSchema>>;
     onSubmit: (values: z.output<TSchema>) => void | Promise<void>;
     submitLabel?: string;
-    /** Stretch the submit button across the form instead of keeping it at the right. */
+    /** Auth-page layout: slightly taller text boxes and submit button, the button across the form and formError above the fields. */
     fullWidthSubmit?: boolean;
     onCancel?: () => void;
     cancelLabel?: string;
     /** Clear the form back to its default values after a successful submit. */
     resetOnSubmit?: boolean;
-    /** Error from the server (or elsewhere) shown above the buttons. */
+    /** Error from the server (or elsewhere), shown above the buttons, or above the fields with fullWidthSubmit. */
     formError?: string;
 }
 
@@ -101,12 +101,18 @@ export function FormBuilder<TSchema extends z.ZodType<FieldValues, FieldValues>>
     return (
         <form
             noValidate
-            className="flex flex-col gap-4"
+            // On the auth pages the boxes are as tall as the submit button below.
+            className={`flex flex-col gap-4 ${fullWidthSubmit ? '[&_.input]:[--size:calc(var(--size-field,0.25rem)*10+0.4rem)]' : ''}`}
             onSubmit={handleSubmit(async values => {
                 await onSubmit(values);
                 if (resetOnSubmit) reset();
             })}
         >
+            {formError && fullWidthSubmit && (
+                <div role="alert" className="alert alert-error alert-soft">
+                    {formError}
+                </div>
+            )}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {fields.map(field => (
                     <FieldControl
@@ -118,7 +124,7 @@ export function FormBuilder<TSchema extends z.ZodType<FieldValues, FieldValues>>
                     />
                 ))}
             </div>
-            {formError && (
+            {formError && !fullWidthSubmit && (
                 <div role="alert" className="alert alert-error alert-soft">
                     {formError}
                 </div>
@@ -129,7 +135,7 @@ export function FormBuilder<TSchema extends z.ZodType<FieldValues, FieldValues>>
                         {cancelLabel}
                     </button>
                 )}
-                <button type="submit" className={`btn btn-primary ${fullWidthSubmit ? 'flex-1' : ''}`} disabled={isSubmitting}>
+                <button type="submit" className={`btn btn-primary ${fullWidthSubmit ? 'flex-1 [--size:calc(var(--size-field,0.25rem)*10+0.4rem)]' : ''}`} disabled={isSubmitting}>
                     {isSubmitting && <span className="loading loading-spinner loading-sm" />}
                     {submitLabel}
                 </button>

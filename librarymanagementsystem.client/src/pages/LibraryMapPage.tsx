@@ -119,11 +119,12 @@ export function LibraryMapPage({ readOnly: forReaders = false }: { readOnly?: bo
                 </div>
             ) : (floors.data ?? []).length === 0 ? (
                 <div className="alert alert-info alert-soft">
-                    <span>
+                    {/* Readers get no links: the pages that add floors are staff pages. */}
+                    {readOnly ? <span>The library map is not set up yet.</span> : <span>
                         There are no floors yet. Add them on the <Link className="link" to="/floors">Floors</Link>,{' '}
                         <Link className="link" to="/shelves">Shelves</Link> and <Link className="link" to="/rows">Rows</Link>{' '}
                         pages and they will appear here.
-                    </span>
+                    </span>}
                 </div>
             ) : (
                 <LibraryDragProvider onDrop={handleDrop} readOnly={readOnly}>

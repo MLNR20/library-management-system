@@ -4,11 +4,17 @@ import type { FloorLayout, WingLayout } from '../../lib/libraryLayout.ts';
 
 // Where things stand on a floor. Shared by the 3D models and by the route finder, so a route never cuts through furniture.
 //
-// The hall is a square, `hall` across: x runs from the west wall (the main door) to the east edge, z from the north (back)
-// wall to the south (front) wall. A cross of carpet runs through the middle, ending at a door on the west, north and south
+// The hall is a square, `hall` across, plus a little extra length on the side of the main door: x runs from the west wall
+// (the main door, at westEdge) to the east wall (at hall / 2), z from the north (back) wall to the south (front) wall. A cross of carpet runs through the middle, ending at a door on the west, north and south
 // walls and at the foot of the stairs on the east arm. The carpet cross divides the hall into its wings (four quarters, or two halves).
 
 export const SLAB_THICKNESS = 0.2;
+/** How much further than the square the floor and walls run on the side of the main door, which the stairs face. */
+export const WEST_EXTENSION = 2;
+/** X of the west wall, the one with the main door. */
+export const westEdge = (hall: number) => -hall / 2 - WEST_EXTENSION;
+/** Gap between the top of the stairs and the east wall: the flight stands a little way towards the door. */
+export const STAIR_SETBACK = 0.8;
 /** Flat part of the stairwell at the top of a flight: the next floor's slab is only laid here. */
 export const STAIR_LANDING = 1.2;
 /** Gap between the end of the flight and the first step. */
@@ -17,7 +23,7 @@ const MAX_RISE = 0.35;
 /** Headroom the opening in the floor above must give over the steps. */
 const STAIR_HEADROOM = 2.4;
 
-/** The stairs are one wide flight along the east arm of the carpet cross, every floor the same, climbing east to the east wall. */
+/** The stairs are one wide flight along the east arm of the carpet cross, every floor the same, climbing east towards the east wall. */
 export const STAIR_WIDTH = 1.8;
 /** Depth of one step; the flight is as long as it takes to climb a storey at that slope, so taller floors get longer stairs. */
 const STEP_RUN = 0.27;
@@ -34,10 +40,11 @@ export function stairHole(storey: number) {
     return STAIR_LANDING + Math.ceil(STAIR_HEADROOM / rise) * run + 0.3;
 }
 
-/** Where the flight stands: it ends at the east edge of the hall; its foot (the first step) faces the main door in the west wall. */
+/** Where the flight stands: it ends just short of the east wall; its foot (the first step) faces the main door in the west wall. */
 export function flightFrame(hall: number, storey: number) {
     const length = stairLength(storey);
-    return { length, centre: hall / 2 - length / 2, start: hall / 2 - length, end: hall / 2 };
+    const end = hall / 2 - STAIR_SETBACK;
+    return { length, centre: end - length / 2, start: end - length, end };
 }
 
 /** Width of the opening of the tall round-headed windows on the walls. */
@@ -80,7 +87,7 @@ export function wallWindows(hall: number): WallWindow[] {
     return [
         ...offsets.map(x => ({ x, z: -hall / 2, rotationY: 0 })),
         ...offsets.map(z => ({ x: hall / 2, z, rotationY: -Math.PI / 2 })),
-        ...offsets.map(z => ({ x: -hall / 2, z, rotationY: Math.PI / 2 })),
+        ...offsets.map(z => ({ x: westEdge(hall), z, rotationY: Math.PI / 2 })),
     ];
 }
 
@@ -89,7 +96,7 @@ export const DOOR_HALF = 1.5;
 
 /** The doors at the ends of the carpet cross: west (the main door), north and south. */
 export const doorPositions = (hall: number) => ({
-    west: { x: -hall / 2, z: 0 },
+    west: { x: westEdge(hall), z: 0 },
     north: { x: 0, z: -hall / 2 },
     south: { x: 0, z: hall / 2 },
 });
@@ -145,7 +152,7 @@ export function colonnades(hall: number, storey: number): Colonnade[] {
     if (reach > hall / 2 - 2.5) return [];
     const middle = (alongs[0] + reach) / 2;
     const span = reach - alongs[0];
-    const eastRoom = hall / 2 - stairLength(storey) - 0.6;
+    const eastRoom = flightFrame(hall, storey).start - 0.6;
     const lines: Colonnade[] = [];
 
     for (const side of [-1, 1]) {
@@ -249,7 +256,7 @@ export const DESK_HEIGHT = 1.05;
 
 /** The librarian's desk: against the back wall, past the lobby by the main door, away from the north door's aisle. */
 export const deskPosition = (hall: number) => ({
-    x: -hall / 2 + LOBBY_WIDTH + 0.5 + DESK_LENGTH / 2,
+    x: westEdge(hall) + LOBBY_WIDTH + 0.5 + DESK_LENGTH / 2,
     z: -hall / 2 + 1.15,
 });
 
@@ -292,12 +299,13 @@ export function wallBookcaseRuns(hall: number): WallCaseRun[] {
     const desk = deskPosition(hall);
     const door: [number, number] = [-CASE_DOOR_CLEARANCE, CASE_DOOR_CLEARANCE];
     const walls = [
-        { gaps: [door, [desk.x - DESK_LENGTH / 2 - 0.5, desk.x + DESK_LENGTH / 2 + 0.5]] as [number, number][], place: (c: number) => ({ x: c, z: -hall / 2, rotationY: 0, alongZ: false }) },
-        { gaps: [[-STAIR_WIDTH / 2 - 0.7, STAIR_WIDTH / 2 + 0.7]] as [number, number][], place: (c: number) => ({ x: hall / 2, z: c, rotationY: -Math.PI / 2, alongZ: true }) },
-        { gaps: [door], place: (c: number) => ({ x: -hall / 2, z: c, rotationY: Math.PI / 2, alongZ: true }) },
+        // The back wall runs on into the extension by the main door.
+        { from: -reach - WEST_EXTENSION, gaps: [door, [desk.x - DESK_LENGTH / 2 - 0.5, desk.x + DESK_LENGTH / 2 + 0.5]] as [number, number][], place: (c: number) => ({ x: c, z: -hall / 2, rotationY: 0, alongZ: false }) },
+        { from: -reach, gaps: [[-STAIR_WIDTH / 2 - 0.7, STAIR_WIDTH / 2 + 0.7]] as [number, number][], place: (c: number) => ({ x: hall / 2, z: c, rotationY: -Math.PI / 2, alongZ: true }) },
+        { from: -reach, gaps: [door], place: (c: number) => ({ x: westEdge(hall), z: c, rotationY: Math.PI / 2, alongZ: true }) },
     ];
     return walls.flatMap(wall =>
-        stretches(-reach, reach, wall.gaps)
+        stretches(wall.from, reach, wall.gaps)
             .map(([a, b]) => ({ centre: (a + b) / 2, bays: Math.floor((b - a) / WALL_CASE_BAY) }))
             .filter(run => run.bays > 0)
             .map(run => ({ ...wall.place(run.centre), bays: run.bays })),
@@ -305,7 +313,7 @@ export function wallBookcaseRuns(hall: number): WallCaseRun[] {
 }
 
 /** Just inside the main door in the west wall. */
-export const entrancePoint = (hall: number) => ({ x: -hall / 2 + 0.9, z: 0 });
+export const entrancePoint = (hall: number) => ({ x: westEdge(hall) + 0.9, z: 0 });
 
 /** An axis-aligned box on the floor, given by its centre and half sizes. */
 export interface FloorRect {

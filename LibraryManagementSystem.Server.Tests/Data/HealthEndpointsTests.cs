@@ -93,7 +93,7 @@ namespace LibraryManagementSystem.Server.Tests.Data
             var ready = await GetAsync(client, HealthEndpoints.ReadyPath);
 
             Assert.Equal(200, before.Status);
-            Assert.Equal(3, before.Body.GetProperty("checks").GetArrayLength());
+            Assert.Equal(4, before.Body.GetProperty("checks").GetArrayLength());
             Assert.Equal(503, after.Status);
             var failed = Assert.Single(after.Body.GetProperty("checks").EnumerateArray(),
                 check => check.GetProperty("status").GetString() == "Unhealthy");

@@ -26,6 +26,10 @@ interface Props {
     onSelect: (value: string) => void;
     /** The earliest day that can be chosen, local yyyy-MM-dd. Earlier days are greyed out. */
     min?: string;
+    /** The latest day that can be chosen, local yyyy-MM-dd. Later days are greyed out. */
+    max?: string;
+    /** Small cells, for a narrow column. */
+    compact?: boolean;
     /** Something to show in a day's cell under its number, e.g. a count. */
     renderDay?: (key: string) => ReactNode;
     /** Buttons at the right of the header, after the month arrows. */
@@ -34,8 +38,8 @@ interface Props {
     legend?: ReactNode;
 }
 
-/** A full-width month of bordered day cells. Clicking a day reports it; today's number is filled, the chosen day outlined. */
-export function CellCalendar({ value, onSelect, min, renderDay, actions, legend }: Props) {
+/** A month of bordered day cells, as wide as its container. Clicking a day reports it; today's number is filled, the chosen day outlined. */
+export function CellCalendar({ value, onSelect, min, max, compact, renderDay, actions, legend }: Props) {
     const [shown, setShown] = useState(() => monthOf(value));
     const today = dayKey(new Date());
 
@@ -49,6 +53,7 @@ export function CellCalendar({ value, onSelect, min, renderDay, actions, legend 
 
     // Do not page back to months in which nothing can be chosen.
     const canGoBack = !min || dayKey(shown) > dayKey(monthOf(min));
+    const canGoForward = !max || dayKey(shown) < dayKey(monthOf(max));
     const moveMonth = (by: number) => setShown(current => new Date(current.getFullYear(), current.getMonth() + by, 1));
 
     return (
@@ -64,10 +69,16 @@ export function CellCalendar({ value, onSelect, min, renderDay, actions, legend 
                     >
                         ‹
                     </button>
-                    <h3 className="min-w-40 text-center text-lg font-bold">
+                    <h3 className={`text-center font-bold ${compact ? 'min-w-32 text-base' : 'min-w-40 text-lg'}`}>
                         {shown.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
                     </h3>
-                    <button type="button" className="btn btn-ghost btn-sm btn-circle text-xl" aria-label="Next month" onClick={() => moveMonth(1)}>
+                    <button
+                        type="button"
+                        className="btn btn-ghost btn-sm btn-circle text-xl"
+                        aria-label="Next month"
+                        disabled={!canGoForward}
+                        onClick={() => moveMonth(1)}
+                    >
                         ›
                     </button>
                 </div>
@@ -78,7 +89,7 @@ export function CellCalendar({ value, onSelect, min, renderDay, actions, legend 
             <div className="grid w-full grid-cols-7 border-t border-l border-base-content/15">
                 {weekdays.map(day => (
                     <span key={day} className="border-r border-b border-base-content/15 bg-base-200 py-2 text-center text-xs font-medium uppercase opacity-70">
-                        {day}
+                        {compact ? day.slice(0, 2) : day}
                     </span>
                 ))}
                 {cells.map((day, index) => {
@@ -89,7 +100,7 @@ export function CellCalendar({ value, onSelect, min, renderDay, actions, legend 
 
                     const key = toKey(shown.getFullYear(), shown.getMonth(), day);
                     const isToday = key === today;
-                    const disabled = min !== undefined && key < min;
+                    const disabled = (min !== undefined && key < min) || (max !== undefined && key > max);
 
                     return (
                         <button
@@ -100,12 +111,12 @@ export function CellCalendar({ value, onSelect, min, renderDay, actions, legend 
                             aria-current={isToday ? 'date' : undefined}
                             aria-label={new Date(shown.getFullYear(), shown.getMonth(), day).toLocaleDateString(undefined, { dateStyle: 'full' })}
                             onClick={() => onSelect(key)}
-                            className={`flex aspect-square flex-col items-start gap-1 border-r border-b border-base-content/15 p-1 text-left transition sm:p-2 ${shade} ${
+                            className={`flex aspect-square flex-col border-r border-b border-base-content/15 text-left transition ${compact ? 'items-center justify-center gap-0.5' : 'items-start gap-1 p-1 sm:p-2'} ${shade} ${
                                 disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:bg-base-300'
                             } ${key === value ? 'outline-2 -outline-offset-2 outline-purple-600' : ''}`}
                         >
                             <span
-                                className={`flex h-7 w-7 items-center justify-center rounded-full text-sm ${
+                                className={`flex items-center justify-center rounded-full ${compact ? 'size-6 text-xs' : 'size-7 text-sm'} ${
                                     isToday ? 'bg-purple-600 font-bold text-white' : disabled ? '' : 'font-bold'
                                 }`}
                             >

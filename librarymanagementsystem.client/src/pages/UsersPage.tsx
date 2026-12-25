@@ -5,8 +5,10 @@ import { createDataTableColumnHelper } from '../components/data-table/tableConfi
 import { FormBuilder } from '../components/form/FormBuilder.tsx';
 import type { FormField } from '../components/form/FormBuilder.tsx';
 import { Page } from '../components/layout/Page.tsx';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog.tsx';
 import { Modal } from '../components/ui/Modal.tsx';
-import { ADMIN_ROLE, roleHooks, useSetUserRoles, useUsers } from '../api/admin.ts';
+import { useToast } from '../components/ui/toastContext.ts';
+import { ADMIN_ROLE, roleHooks, useSetUserActive, useSetUserRoles, useUsers } from '../api/admin.ts';
 import type { UserWithRoles } from '../api/admin.ts';
 import { useAuth } from '../auth/useAuth.ts';
 import { getErrorMessage } from '../lib/api.ts';
@@ -18,11 +20,14 @@ export function UsersPage() {
     const users = useUsers();
     const roles = roleHooks.useList();
     const setRoles = useSetUserRoles();
+    const setActive = useSetUserActive();
+    const toast = useToast();
 
     const [editing, setEditing] = useState<UserWithRoles | null>(null);
     const [formError, setFormError] = useState<string>();
+    const [deactivating, setDeactivating] = useState<UserWithRoles | null>(null);
 
-    // The column set closes over the editing setter only, which is stable.
+    // The column set closes over state setters only, which are stable.
     const [columns] = useState(() => {
         const helper = createDataTableColumnHelper<UserWithRoles>();
         return helper.columns([
@@ -48,11 +53,20 @@ export function UsersPage() {
                     );
                 },
             }),
+            helper.accessor(row => (row.user.isActive ? 'Active' : 'Deactivated'), {
+                id: 'status',
+                header: 'Status',
+                cell: info => (
+                    <span className={`badge badge-soft badge-sm ${info.row.original.user.isActive ? 'badge-success' : 'badge-error'}`}>
+                        {info.getValue()}
+                    </span>
+                ),
+            }),
             helper.display({
                 id: 'actions',
                 header: () => <span className="sr-only">Actions</span>,
                 cell: ({ row }) => (
-                    <div className="flex justify-end">
+                    <div className="flex justify-end gap-1">
                         <button
                             className="btn btn-ghost btn-xs"
                             onClick={() => {
@@ -62,6 +76,7 @@ export function UsersPage() {
                         >
                             Manage roles
                         </button>
+                        <StatusButton account={row.original} onDeactivate={setDeactivating} />
                     </div>
                 ),
             }),
@@ -87,6 +102,19 @@ export function UsersPage() {
         } catch (error) {
             setFormError(getErrorMessage(error));
         }
+    }
+
+    function handleDeactivate() {
+        if (!deactivating) return;
+        setActive.mutate(
+            { userId: deactivating.user.id, isActive: false },
+            {
+                onSuccess: () => {
+                    toast.success(`${deactivating.user.userName} was deactivated.`);
+                    setDeactivating(null);
+                },
+            },
+        );
     }
 
     return (
@@ -131,6 +159,60 @@ export function UsersPage() {
                     </div>
                 )}
             </Modal>
+
+            <ConfirmDialog
+                open={deactivating !== null}
+                title="Deactivate account"
+                message={`Deactivate "${deactivating?.user.userName ?? ''}"? They keep their history but cannot borrow or reserve, and any Google sign-in they use is removed from Firebase. You can activate the account again.`}
+                confirmLabel="Deactivate"
+                isPending={setActive.isPending}
+                error={setActive.error ? getErrorMessage(setActive.error) : undefined}
+                onConfirm={handleDeactivate}
+                onCancel={() => {
+                    setActive.reset();
+                    setDeactivating(null);
+                }}
+            />
         </Page>
+    );
+}
+
+/** Deactivate or Activate, whichever applies. Nobody is offered to deactivate their own account. */
+function StatusButton({ account, onDeactivate }: { account: UserWithRoles; onDeactivate: (account: UserWithRoles) => void }) {
+    const { user: me } = useAuth();
+    const activate = useSetUserActive();
+    const toast = useToast();
+    const { id, userName, isActive } = account.user;
+
+    if (!isActive) {
+        return (
+            <button
+                className="btn btn-ghost btn-xs text-success"
+                disabled={activate.isPending}
+                onClick={() =>
+                    activate.mutate(
+                        { userId: id, isActive: true },
+                        {
+                            onSuccess: () => toast.success(`${userName} was activated.`),
+                            onError: error => toast.error(getErrorMessage(error)),
+                        },
+                    )
+                }
+            >
+                Activate
+            </button>
+        );
+    }
+
+    // The colour is left off a disabled button, or it would still look clickable.
+    return (
+        <button
+            className={`btn btn-ghost btn-xs ${id === me?.id ? '' : 'text-error'}`}
+            disabled={id === me?.id}
+            title={id === me?.id ? 'You cannot deactivate your own account' : undefined}
+            onClick={() => onDeactivate(account)}
+        >
+            Deactivate
+        </button>
     );
 }

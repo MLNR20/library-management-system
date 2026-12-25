@@ -16,6 +16,7 @@ logs/
 dev-account.txt
 appsettings.*.local.json
 secrets.json
+*firebase-adminsdk*.json
 .env
 .env.*
 !.env.example

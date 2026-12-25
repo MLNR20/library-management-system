@@ -9,7 +9,7 @@ import { PLANK, QUARTERS, SHELF_DEPTH, SHELF_WIDTH, TIER_HEIGHT, hash01, wingRec
 import type { FloorLayout, ShelfLayout, TierLayout, WingLayout } from '../../lib/libraryLayout.ts';
 import { LibraryDragContext } from './dragContext.ts';
 import { Carpets, Columns, Doors, LibrarianDesk, Stairs, TableSet, Tables, Walls, Windows } from './FloorStructure.tsx';
-import { SLAB_THICKNESS, STAIR_LANDING, STAIR_WIDTH, flightFrame, readingTables, sceneMetrics, stairHole, studyRooms } from './floorPlan.ts';
+import { SLAB_THICKNESS, STAIR_LANDING, STAIR_SETBACK, STAIR_WIDTH, WEST_EXTENSION, flightFrame, readingTables, sceneMetrics, stairHole, studyRooms, westEdge } from './floorPlan.ts';
 import { StudyRoomModel } from './StudyRoom.tsx';
 import { Plants } from './Decor.tsx';
 import { VictorianBookcase, WallBookcases } from './Bookcase.tsx';
@@ -56,7 +56,8 @@ export function LibraryCanvas({ floors, stacked, route, autoRotate = false, rese
     const focus = useMemo(() => {
         const count = Math.max(1, floors.length);
         const totalHeight = stacked ? (count - 1) * spacing + spacing : spacing;
-        return { x: 0, y: totalHeight / 2, z: 0, size: Math.max(width, depth, totalHeight) };
+        // The building reaches further on the main-door side, so its middle is a little that way.
+        return { x: -WEST_EXTENSION / 2, y: totalHeight / 2, z: 0, size: Math.max(width + WEST_EXTENSION, depth, totalHeight) };
     }, [floors, width, depth, stacked, spacing]);
 
     return (
@@ -297,8 +298,12 @@ interface FloorModelProps {
 }
 
 function FloorModel({ layout, depth, storey, index, hasFloorAbove, seeThrough }: FloorModelProps) {
-    // The hall is a square, `hall` across (`depth` is the same), and it is the whole building: the wings are parts of it.
+    // The hall is a square, `hall` across (`depth` is the same), plus the extension by the main door, and it is the whole
+    // building: the wings are parts of it.
     const hall = depth;
+    const west = westEdge(hall);
+    // Floored behind the stairs too: the landing reaches back to the east wall.
+    const landing = STAIR_LANDING + STAIR_SETBACK;
     const { end } = flightFrame(hall, storey);
     const wallHeight = storey - SLAB_THICKNESS;
     // On a floor with another below it, the flight from below comes up through an opening in the floor near the end of the flight.
@@ -312,16 +317,19 @@ function FloorModel({ layout, depth, storey, index, hasFloorAbove, seeThrough }:
         <group>
             {stairwell ? (
                 <>
-                    <Slab width={holeStart + hall / 2} depth={hall} x={(holeStart - hall / 2) / 2} seeThrough={seeThrough} />
-                    <Slab width={end - holeStart} depth={sideDepth} x={(holeStart + end) / 2} z={-(hall / 4 + STAIR_WIDTH / 4)} seeThrough={seeThrough} />
-                    <Slab width={end - holeStart} depth={sideDepth} x={(holeStart + end) / 2} z={hall / 4 + STAIR_WIDTH / 4} seeThrough={seeThrough} />
-                    {/* Only the landing at the end of the flight from below is floored. */}
-                    <Slab width={STAIR_LANDING} depth={STAIR_WIDTH} x={end - STAIR_LANDING / 2} seeThrough={seeThrough} />
+                    <Slab width={holeStart - west} depth={hall} x={(holeStart + west) / 2} seeThrough={seeThrough} />
+                    <Slab width={hall / 2 - holeStart} depth={sideDepth} x={(holeStart + hall / 2) / 2} z={-(hall / 4 + STAIR_WIDTH / 4)} seeThrough={seeThrough} />
+                    <Slab width={hall / 2 - holeStart} depth={sideDepth} x={(holeStart + hall / 2) / 2} z={hall / 4 + STAIR_WIDTH / 4} seeThrough={seeThrough} />
+                    {/* Along the line of the flight, only the landing at its end and the gap behind it are floored. */}
+                    <Slab width={landing} depth={STAIR_WIDTH} x={hall / 2 - landing / 2} seeThrough={seeThrough} />
                 </>
             ) : (
-                <Slab width={hall} depth={hall} seeThrough={seeThrough} />
+                <Slab width={hall + WEST_EXTENSION} depth={hall} x={-WEST_EXTENSION / 2} seeThrough={seeThrough} />
             )}
-            <Walls width={hall} depth={hall} height={wallHeight} seeThrough={seeThrough} doorX={ground ? 0 : undefined} hasWestDoor={ground} />
+            {/* Walls are drawn about their own middle; the north and south doors stay on the carpet, at x = 0. */}
+            <group position={[-WEST_EXTENSION / 2, 0, 0]}>
+                <Walls width={hall + WEST_EXTENSION} depth={hall} height={wallHeight} seeThrough={seeThrough} doorX={ground ? WEST_EXTENSION / 2 : undefined} hasWestDoor={ground} />
+            </group>
             <Windows hall={hall} height={wallHeight} seeThrough={seeThrough} />
             <Plants hall={hall} seeThrough={seeThrough} />
             {ground && <Doors hall={hall} seeThrough={seeThrough} />}
@@ -334,7 +342,7 @@ function FloorModel({ layout, depth, storey, index, hasFloorAbove, seeThrough }:
                 <WingRoom key={wing.index} wing={wing} hall={hall} seeThrough={seeThrough} />
             ))}
             {(!seeThrough || hasFloorAbove) && <Stairs width={hall} storey={storey} hasFloorAbove={hasFloorAbove} />}
-            <SceneLabel position={[-hall / 2 + 0.3, 0.1, hall / 2]} style={{ pointerEvents: 'none' }}>
+            <SceneLabel position={[west + 0.3, 0.1, hall / 2]} style={{ pointerEvents: 'none' }}>
                 <div className="rounded bg-base-100/80 px-2 py-0.5 text-xs font-bold whitespace-nowrap">
                     {layout.floor.name}
                 </div>

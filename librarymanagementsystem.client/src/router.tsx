@@ -76,19 +76,20 @@ const routes: RouteObject[] = [
                 ],
             },
             {
-                path: '/',
-                element: <AppLayout />,
+                // The management app: students and visitors are redirected to the readers' view.
+                element: <RequireStaff />,
                 children: [
-                    { index: true, element: <DashboardPage /> },
-                    { path: 'sessions', element: <SessionsPage /> },
-                    { path: 'books', element: <BooksPage /> },
-                    { path: 'authors', element: <AuthorsPage /> },
-                    { path: 'genres', element: <GenresPage /> },
-                    { path: 'languages', element: <LanguagesPage /> },
-                    { path: 'announcements', element: <AnnouncementsPage /> },
                     {
-                        element: <RequireStaff />,
+                        path: '/',
+                        element: <AppLayout />,
                         children: [
+                            { index: true, element: <DashboardPage /> },
+                            { path: 'sessions', element: <SessionsPage /> },
+                            { path: 'books', element: <BooksPage /> },
+                            { path: 'authors', element: <AuthorsPage /> },
+                            { path: 'genres', element: <GenresPage /> },
+                            { path: 'languages', element: <LanguagesPage /> },
+                            { path: 'announcements', element: <AnnouncementsPage /> },
                             { path: 'time-cards', element: <TimeCardsPage /> },
                             { path: 'book-returns', element: <BookReturnsPage /> },
                             { path: 'due-loans', element: <DueLoansPage /> },
@@ -98,26 +99,26 @@ const routes: RouteObject[] = [
                             { path: 'reading-rooms', element: <ReadingRoomsPage /> },
                             { path: 'tables', element: <TablesPage /> },
                             { path: 'news', element: <NewsPage /> },
+                            {
+                                // Loaded on demand so the 3D library only ships to people who open the map.
+                                path: 'map',
+                                lazy: async () => ({ Component: (await import('./pages/LibraryMapPage.tsx')).LibraryMapPage }),
+                            },
+                            { path: 'floors', element: <FloorsPage /> },
+                            { path: 'shelves', element: <ShelvesPage /> },
+                            { path: 'rows', element: <RowsPage /> },
+                            { path: 'sections', element: <SectionsPage /> },
+                            {
+                                element: <RequireAdmin />,
+                                children: [
+                                    { path: 'users', element: <UsersPage /> },
+                                    { path: 'roles', element: <RolesPage /> },
+                                    { path: 'audit-log', element: <AuditLogPage /> },
+                                ],
+                            },
+                            { path: '*', element: <Page title="Page not found">That page does not exist.</Page> },
                         ],
                     },
-                    {
-                        // Loaded on demand so the 3D library only ships to people who open the map.
-                        path: 'map',
-                        lazy: async () => ({ Component: (await import('./pages/LibraryMapPage.tsx')).LibraryMapPage }),
-                    },
-                    { path: 'floors', element: <FloorsPage /> },
-                    { path: 'shelves', element: <ShelvesPage /> },
-                    { path: 'rows', element: <RowsPage /> },
-                    { path: 'sections', element: <SectionsPage /> },
-                    {
-                        element: <RequireAdmin />,
-                        children: [
-                            { path: 'users', element: <UsersPage /> },
-                            { path: 'roles', element: <RolesPage /> },
-                            { path: 'audit-log', element: <AuditLogPage /> },
-                        ],
-                    },
-                    { path: '*', element: <Page title="Page not found">That page does not exist.</Page> },
                 ],
             },
         ],

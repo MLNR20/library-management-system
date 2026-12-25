@@ -15,7 +15,7 @@ const services: { to: string; label: string; Icon: ComponentType<{ className?: s
 ];
 
 /**
- * A reader's landing page. Left (7 of 12 columns): a 16rem welcome card by name, with the services as icon tiles in their
+ * A reader's landing page. Left (7 of 12 columns): a 16.4rem welcome card by name, with the services as icon tiles in their
  * own panel right under it. Right (5 of 12): a calendar with the latest announcements underneath.
  */
 export function StudentDashboardPage() {
@@ -30,14 +30,14 @@ export function StudentDashboardPage() {
                 <div className="flex flex-col gap-6 lg:col-span-7">
                     <section
                         aria-label="Welcome"
-                        className="flex h-[16rem] flex-col items-start rounded-3xl bg-purple-600 p-6 text-left text-white sm:p-8"
+                        className="flex min-h-[16.4rem] flex-col items-start rounded-3xl bg-purple-600 p-6 text-left text-white sm:p-8"
                     >
                         <div className="mt-[1.8rem] flex flex-col items-start justify-start">
                             {/* The greeting is the Tailwind step (text-sm 0.875rem) plus 0.2rem; the name is a flat 2.5rem. */}
                             <p className="text-[1.075rem] font-medium uppercase leading-snug tracking-wide text-white/80">Welcome to Alexandria</p>
                             <h2 className="mt-1 text-[2.5rem] font-bold leading-tight">{fullName}</h2>
                         </div>
-                        <p className="mt-[2.1rem] text-sm text-white/80">
+                        <p className="mt-[2.1rem] text-[1.075rem] text-white/80">
                             Search the catalogue, find your book on the map, and reserve a table or a room.
                         </p>
                     </section>

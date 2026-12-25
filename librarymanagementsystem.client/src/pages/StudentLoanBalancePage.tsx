@@ -1,6 +1,7 @@
 import { DataTable } from '../components/data-table/DataTable.tsx';
 import { createDataTableColumnHelper } from '../components/data-table/tableConfig.ts';
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router';
 import { Page } from '../components/layout/Page.tsx';
 import { StatCard, StatCardSkeleton } from '../components/ui/Card.tsx';
 import { EmptyState } from '../components/ui/EmptyState.tsx';
@@ -13,6 +14,8 @@ import { formatDay } from '../api/bookReservations.ts';
 import { getErrorMessage } from '../lib/api.ts';
 
 const amount = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const description = 'The books you have on loan and any penalty for returning them late. Bring a book back by its due date to avoid one.';
 
 /**
  * What the student owes the library: loans still out, which of them are late, and the penalty that has built up. A loan's
@@ -36,17 +39,31 @@ export function StudentLoanBalancePage() {
     const charged = sum(returned);
     const lateReturns = returned.filter(loan => loan.penaltyAmount > 0);
 
+    // With no loans at all, the empty state introduces the page itself, so the header is not shown.
+    const isEmpty = !borrowings.isError && !borrowings.isLoading && (loans ?? []).length === 0;
+
     return (
-        <Page
-            title="Loan balance"
-            description="The books you have on loan and any penalty for returning them late. Bring a book back by its due date to avoid one."
-        >
+        <Page title="Loan balance" description={isEmpty ? undefined : description} hideHeader={isEmpty}>
             {borrowings.isError ? (
                 <div role="alert" className="alert alert-error alert-soft">
                     Could not load your loans: {getErrorMessage(borrowings.error)}
                 </div>
             ) : borrowings.isLoading ? (
                 <LoansSkeleton />
+            ) : isEmpty ? (
+                <EmptyState
+                    image={libraryIllustration}
+                    large
+                    className="flex-1 justify-center"
+                    title="You have not borrowed any books yet"
+                    action={
+                        <Link to="/student/books" className="btn btn-primary btn-lg">
+                            Begin borrowing
+                        </Link>
+                    }
+                >
+                    {description}
+                </EmptyState>
             ) : (
                 <div className="flex flex-col gap-8">
                     <section aria-label="Summary" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">

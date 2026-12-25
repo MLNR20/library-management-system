@@ -1,5 +1,7 @@
 import { DueStatCards } from '../components/dashboard/DueStatCards.tsx';
 import { Page } from '../components/layout/Page.tsx';
+import { EmptyState } from '../components/ui/EmptyState.tsx';
+import libraryIllustration from '../assets/illustrations/library-bro.svg';
 import { formatDay } from '../api/bookReservations.ts';
 import type { Borrowing } from '../api/borrowings.ts';
 import { useDueLoans } from '../api/loanInsights.ts';
@@ -64,15 +66,23 @@ function LoanTable({ title, description, badgeClass, emptyMessage, loans, late =
     );
 }
 
+const description = 'Books that are late, and books that must come back in the next few days.';
+
 /** Librarians and administrators see which readers to chase and which to remind. */
 export function DueLoansPage() {
     const due = useDueLoans();
 
+    // With nothing late and nothing due soon, the empty state introduces the page itself, so the header and the
+    // all-zero summary cards are not shown.
+    const isEmpty = !due.isError && !!due.data && due.data.overdue.length === 0 && due.data.dueSoon.length === 0;
+
     return (
-        <Page title="Due & overdue" description="Books that are late, and books that must come back in the next few days.">
-            <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <DueStatCards />
-            </div>
+        <Page title="Due & overdue" description={isEmpty ? undefined : description} hideHeader={isEmpty}>
+            {!isEmpty && (
+                <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <DueStatCards />
+                </div>
+            )}
 
             {due.isError ? (
                 <div role="alert" className="alert alert-error alert-soft">
@@ -80,6 +90,11 @@ export function DueLoansPage() {
                 </div>
             ) : !due.data ? (
                 <span className="loading loading-spinner" />
+            ) : isEmpty ? (
+                <EmptyState image={libraryIllustration} large className="flex-1 justify-center" title="No loans are overdue or due soon">
+                    {description} Nothing is late, and nothing needs to come back in the next {due.data.dueSoonDays}{' '}
+                    {due.data.dueSoonDays === 1 ? 'day' : 'days'}.
+                </EmptyState>
             ) : (
                 <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
                     <LoanTable

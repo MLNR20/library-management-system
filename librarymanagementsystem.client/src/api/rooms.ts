@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api.ts';
-import { roomReservationsKey, useReservationMutation } from './tables.ts';
+import { roomReservationsKey, useReservationMutation, useAvailabilityDays } from './tables.ts';
 import type { ReservationStatus } from './tables.ts';
 
 // Mirrors Dtos/Reservations in LibraryManagementSystem.Server: reserving a whole reading room.
@@ -85,3 +85,6 @@ export const useRejectRoomReservation = () =>
 
 export const useCancelRoomReservation = () =>
     useReservationMutation(async (id: string) => (await api.post<RoomReservation>(`/room-reservations/${id}/cancel`)).data);
+
+export const useRoomAvailabilityDays = (days: string[]) =>
+    useAvailabilityDays<RoomBusySlot>(roomReservationsKey, '/room-reservations/availability', days);

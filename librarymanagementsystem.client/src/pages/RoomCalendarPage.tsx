@@ -7,7 +7,7 @@ import type { RoomReservation } from '../api/rooms.ts';
 import { formatReservationTime, ReservationStatus, reservationStatusBadges, reservationStatusLabels } from '../api/tables.ts';
 import { getErrorMessage } from '../lib/api.ts';
 
-// A month calendar of the reading-room reservations, for librarians and administrators to decide them in context:
+// A daily, weekly or monthly calendar of the reading-room reservations, for librarians and administrators to decide them in context:
 // each request sits on the day it starts, coloured by its status, next to everything else booked that day.
 
 /** How each status looks on the calendar: the colour of its chip, and the dot in the legend. */
@@ -26,10 +26,19 @@ const dotStyles: Record<ReservationStatus, string> = {
 /** Chips shown in a day cell before the rest fold into "+N more". */
 const CHIPS_PER_DAY = 3;
 
+type CalendarView = 'day' | 'week' | 'month';
+const views: { id: CalendarView; label: string; period: string }[] = [
+    { id: 'day', label: 'Daily', period: 'day' },
+    { id: 'week', label: 'Weekly', period: 'week' },
+    { id: 'month', label: 'Monthly', period: 'month' },
+];
+
 const monthFormatter = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
 const weekdayFormatter = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
 const dayFormatter = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 const timeFormatter = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
+const fullDayFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
+const weekFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 
 /** A local calendar day as yyyy-MM-dd, the key reservations are grouped by. */
 function dayKey(date: Date) {
@@ -42,10 +51,15 @@ function addDays(date: Date, days: number) {
     return next;
 }
 
+/** The Monday of the week a day falls in. */
+function weekStart(date: Date) {
+    return addDays(date, -((date.getDay() + 6) % 7));
+}
+
 /** The days on a month's calendar: whole weeks, Monday first, from the week the month starts in to the week it ends in. */
 function monthGrid(month: Date) {
     const first = new Date(month.getFullYear(), month.getMonth(), 1);
-    const start = addDays(first, -((first.getDay() + 6) % 7));
+    const start = weekStart(first);
     const last = new Date(month.getFullYear(), month.getMonth() + 1, 0);
     const end = addDays(last, 6 - ((last.getDay() + 6) % 7));
     const days: Date[] = [];
@@ -53,7 +67,7 @@ function monthGrid(month: Date) {
     return days;
 }
 
-/** Librarians and administrators see every reading-room reservation on a month calendar and approve or reject them there. */
+/** Librarians and administrators see every reading-room reservation on a calendar and approve or reject them there. */
 export function RoomCalendarPage() {
     const reservations = useRoomReservations();
     const rooms = sectionHooks.useList().data?.filter(section => isReadingRoomModel(section.model));
@@ -62,6 +76,7 @@ export function RoomCalendarPage() {
 
     // Taken once when the page opens, so the calendar does not shift under the librarian between renders.
     const [today] = useState(() => new Date());
+    const [view, setView] = useState<CalendarView>('month');
     const [month, setMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
     const [selectedDay, setSelectedDay] = useState(() => dayKey(today));
     const [roomId, setRoomId] = useState('');
@@ -87,13 +102,41 @@ export function RoomCalendarPage() {
         return groups;
     }, [reservations.data, roomId, onlyPending]);
 
-    const days = useMemo(() => monthGrid(month), [month]);
-    const weekdays = days.slice(0, 7).map(day => weekdayFormatter.format(day));
     const todayKey = dayKey(today);
     const selected = byDay.get(selectedDay) ?? [];
     const selectedDate = new Date(`${selectedDay}T00:00`);
+    // The weekly view is the week around the selected day; the monthly view can be paged without moving the selection.
+    const monday = weekStart(selectedDate);
+    const days = view === 'week' ? Array.from({ length: 7 }, (_, offset) => addDays(monday, offset)) : monthGrid(month);
+    const weekdays = days.slice(0, 7).map(day => weekdayFormatter.format(day));
+    const period = views.find(v => v.id === view)!.period;
+    const heading =
+        view === 'month'
+            ? monthFormatter.format(month)
+            : view === 'week'
+              ? weekFormatter.formatRange(monday, addDays(monday, 6))
+              : fullDayFormatter.format(selectedDate);
 
     const showMonth = (date: Date) => setMonth(new Date(date.getFullYear(), date.getMonth(), 1));
+    const selectDate = (date: Date) => {
+        setSelectedDay(dayKey(date));
+        showMonth(date);
+    };
+    const step = (direction: 1 | -1) => {
+        if (view === 'month') showMonth(new Date(month.getFullYear(), month.getMonth() + direction, 1));
+        else selectDate(addDays(selectedDate, direction * (view === 'week' ? 7 : 1)));
+    };
+    const showView = (next: CalendarView) => {
+        if (next === view) return;
+        if (view === 'month' && !days.some(day => dayKey(day) === selectedDay)) {
+            // Paged away from the selected day: stay in the month being looked at.
+            const isThisMonth = month.getFullYear() === today.getFullYear() && month.getMonth() === today.getMonth();
+            setSelectedDay(dayKey(isThisMonth ? today : month));
+        } else if (next === 'month') {
+            showMonth(selectedDate);
+        }
+        setView(next);
+    };
     const openReservation = (reservation: RoomReservation) => {
         setError(undefined);
         setRejecting(false);
@@ -140,134 +183,143 @@ export function RoomCalendarPage() {
                 </div>
             )}
 
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                    <button className="btn btn-sm btn-square" aria-label="Previous month" onClick={() => showMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>
-                        ‹
+            <div role="tablist" aria-label="Calendar view" className="tabs tabs-border mb-4 border-b border-base-300">
+                {views.map(({ id, label }) => (
+                    <button key={id} role="tab" aria-selected={view === id} className={`tab ${view === id ? 'tab-active font-semibold' : ''}`} onClick={() => showView(id)}>
+                        {label}
                     </button>
-                    <button
-                        className="btn btn-sm"
-                        onClick={() => {
-                            showMonth(today);
-                            setSelectedDay(todayKey);
-                        }}
-                    >
-                        Today
-                    </button>
-                    <button className="btn btn-sm btn-square" aria-label="Next month" onClick={() => showMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>
-                        ›
-                    </button>
-                    <h2 className="ml-2 text-lg font-semibold">{monthFormatter.format(month)}</h2>
-                </div>
-                <ul className="flex flex-wrap gap-3 text-xs opacity-80" aria-label="Legend">
-                    {Object.values(ReservationStatus).map(status => (
-                        <li key={status} className="flex items-center gap-1.5">
-                            <span className={`h-2.5 w-2.5 rounded-full ${dotStyles[status]}`} />
-                            {reservationStatusLabels[status]}
-                        </li>
-                    ))}
-                </ul>
+                ))}
             </div>
 
-            {reservations.isLoading ? (
-                <span className="loading loading-spinner" />
-            ) : reservations.isError ? (
-                <div role="alert" className="alert alert-error alert-soft">
-                    Could not load the reservations: {getErrorMessage(reservations.error)}
-                </div>
-            ) : (
-                <div className="overflow-x-auto">
-                    <div className="grid min-w-[44rem] grid-cols-7 overflow-hidden rounded-box border border-base-300">
-                        {weekdays.map(name => (
-                            <div key={name} className="border-b border-base-300 bg-base-200 px-2 py-1.5 text-xs font-semibold uppercase opacity-70">
-                                {name}
-                            </div>
-                        ))}
-                        {days.map(day => {
-                            const key = dayKey(day);
-                            const list = byDay.get(key) ?? [];
-                            const inMonth = day.getMonth() === month.getMonth();
-                            const isSelected = key === selectedDay;
-                            return (
-                                <div
-                                    key={key}
-                                    className={`flex min-h-28 flex-col gap-1 border-b border-r border-base-300 p-1.5 ${inMonth ? '' : 'bg-base-200/50'} ${isSelected ? 'ring-2 ring-primary ring-inset' : ''}`}
-                                >
-                                    <button
-                                        className={`self-start rounded-full px-1.5 text-sm ${key === todayKey ? 'bg-primary font-semibold text-primary-content' : inMonth ? '' : 'opacity-40'}`}
-                                        onClick={() => setSelectedDay(key)}
-                                        aria-label={`Show ${dayFormatter.format(day)}`}
-                                    >
-                                        {day.getDate()}
-                                    </button>
-                                    {list.slice(0, CHIPS_PER_DAY).map(reservation => (
-                                        <button
-                                            key={reservation.id}
-                                            className={`truncate rounded border-l-4 px-1.5 py-0.5 text-left text-xs ${chipStyles[reservation.status]}`}
-                                            title={`${reservation.roomName} · ${reservation.userName} · ${reservationStatusLabels[reservation.status]}`}
-                                            onClick={() => {
-                                                setSelectedDay(key);
-                                                openReservation(reservation);
-                                            }}
-                                        >
-                                            <span className="font-semibold">{timeFormatter.format(new Date(reservation.startUtc))}</span>{' '}
-                                            {reservation.roomName} · {reservation.userName}
-                                        </button>
-                                    ))}
-                                    {list.length > CHIPS_PER_DAY && (
-                                        <button className="link self-start text-xs opacity-70" onClick={() => setSelectedDay(key)}>
-                                            +{list.length - CHIPS_PER_DAY} more
-                                        </button>
-                                    )}
-                                </div>
-                            );
-                        })}
+            {/* Calendar on the left (8 of 12) and the selected day on the right (4), stacked on narrower screens.
+                The daily view has no calendar, so its list takes the full width. */}
+            <div className={view === 'day' ? 'flex flex-col' : 'grid items-start gap-6 xl:grid-cols-12'}>
+                <div className={view === 'day' ? '' : 'min-w-0 xl:col-span-8'}>
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2">
+                            <button className="btn btn-sm btn-square" aria-label={`Previous ${period}`} onClick={() => step(-1)}>
+                                ‹
+                            </button>
+                            <button className="btn btn-sm" onClick={() => selectDate(today)}>
+                                Today
+                            </button>
+                            <button className="btn btn-sm btn-square" aria-label={`Next ${period}`} onClick={() => step(1)}>
+                                ›
+                            </button>
+                            <h2 className="ml-2 text-lg font-semibold">{heading}</h2>
+                        </div>
+                        <ul className="flex flex-wrap gap-3 text-xs opacity-80" aria-label="Legend">
+                            {Object.values(ReservationStatus).map(status => (
+                                <li key={status} className="flex items-center gap-1.5">
+                                    <span className={`h-2.5 w-2.5 rounded-full ${dotStyles[status]}`} />
+                                    {reservationStatusLabels[status]}
+                                </li>
+                            ))}
+                        </ul>
                     </div>
-                </div>
-            )}
 
-            {/* Everything on the selected day, with the decisions to hand */}
-            <section className="mt-6 flex flex-col gap-3" aria-label="Selected day">
-                <h2 className="text-lg font-semibold">{dayFormatter.format(selectedDate)}</h2>
-                {selected.length === 0 ? (
-                    <p className="opacity-70">No reservations on this day.</p>
-                ) : (
-                    <ul className="flex flex-col gap-2">
-                        {selected.map(reservation => (
-                            <li key={reservation.id} className={`flex flex-wrap items-center justify-between gap-3 rounded-box border-l-4 p-3 ${chipStyles[reservation.status]}`}>
-                                <button className="flex flex-col text-left" onClick={() => openReservation(reservation)}>
-                                    <span className="font-semibold">
-                                        {formatReservationTime(reservation.startUtc, reservation.endUtc)} · {reservation.roomName}
-                                    </span>
-                                    <span className="text-sm opacity-80">
-                                        {reservation.userName}
-                                        {reservation.note && ` — ${reservation.note}`}
-                                    </span>
-                                </button>
-                                <div className="flex items-center gap-2">
-                                    <span className={`badge ${reservationStatusBadges[reservation.status]}`}>{reservationStatusLabels[reservation.status]}</span>
-                                    {reservation.status === ReservationStatus.Pending && (
-                                        <>
-                                            <button className="btn btn-success btn-sm" disabled={approve.isPending} onClick={() => decideApprove(reservation)}>
-                                                Approve
-                                            </button>
+                    {reservations.isLoading ? (
+                        <span className="loading loading-spinner" />
+                    ) : reservations.isError ? (
+                        <div role="alert" className="alert alert-error alert-soft">
+                            Could not load the reservations: {getErrorMessage(reservations.error)}
+                        </div>
+                    ) : view === 'day' ? null : (
+                        <div className="overflow-x-auto">
+                            <div className="grid min-w-[36rem] grid-cols-7 overflow-hidden rounded-box border border-base-300">
+                                {weekdays.map(name => (
+                                    <div key={name} className="border-b border-base-300 bg-base-200 px-2 py-1.5 text-xs font-semibold uppercase opacity-70">
+                                        {name}
+                                    </div>
+                                ))}
+                                {days.map(day => {
+                                    const key = dayKey(day);
+                                    const list = byDay.get(key) ?? [];
+                                    const inMonth = view === 'week' || day.getMonth() === month.getMonth();
+                                    const isSelected = key === selectedDay;
+                                    return (
+                                        <div
+                                            key={key}
+                                            className={`flex min-h-[8.6rem] flex-col gap-1 border-b border-r border-base-300 p-1.5 ${inMonth ? '' : 'bg-base-200/50'} ${isSelected ? 'ring-2 ring-primary ring-inset' : ''}`}
+                                        >
                                             <button
-                                                className="btn btn-outline btn-error btn-sm"
-                                                onClick={() => {
-                                                    openReservation(reservation);
-                                                    setRejecting(true);
-                                                }}
+                                                className={`self-start rounded-full px-1.5 text-sm ${key === todayKey ? 'bg-primary font-semibold text-primary-content' : inMonth ? '' : 'opacity-40'}`}
+                                                onClick={() => setSelectedDay(key)}
+                                                aria-label={`Show ${dayFormatter.format(day)}`}
                                             >
-                                                Reject
+                                                {day.getDate()}
                                             </button>
-                                        </>
-                                    )}
-                                </div>
-                            </li>
-                        ))}
-                    </ul>
-                )}
-            </section>
+                                            {list.slice(0, view === 'week' ? list.length : CHIPS_PER_DAY).map(reservation => (
+                                                <button
+                                                    key={reservation.id}
+                                                    className={`truncate rounded border-l-4 px-1.5 py-0.5 text-left text-xs ${chipStyles[reservation.status]}`}
+                                                    title={`${reservation.roomName} · ${reservation.userName} · ${reservationStatusLabels[reservation.status]}`}
+                                                    onClick={() => {
+                                                        setSelectedDay(key);
+                                                        openReservation(reservation);
+                                                    }}
+                                                >
+                                                    <span className="font-semibold">{timeFormatter.format(new Date(reservation.startUtc))}</span>{' '}
+                                                    {reservation.roomName} · {reservation.userName}
+                                                </button>
+                                            ))}
+                                            {view === 'month' && list.length > CHIPS_PER_DAY && (
+                                                <button className="link self-start text-xs opacity-70" onClick={() => setSelectedDay(key)}>
+                                                    +{list.length - CHIPS_PER_DAY} more
+                                                </button>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
+                </div>
+
+                {/* Everything on the selected day, with the decisions to hand */}
+                <section className={`flex min-w-0 flex-col gap-3 ${view === 'day' ? '' : 'xl:col-span-4'}`} aria-label="Selected day">
+                    {/* The daily view is this list alone, already headed by the date above */}
+                    {view !== 'day' && <h2 className="text-lg font-semibold">{dayFormatter.format(selectedDate)}</h2>}
+                    {selected.length === 0 ? (
+                        <p className="opacity-70">No reservations on this day.</p>
+                    ) : (
+                        <ul className="flex flex-col gap-2">
+                            {selected.map(reservation => (
+                                <li key={reservation.id} className={`flex flex-wrap items-center justify-between gap-3 rounded-box border-l-4 p-3 ${chipStyles[reservation.status]}`}>
+                                    <button className="flex flex-col text-left" onClick={() => openReservation(reservation)}>
+                                        <span className="font-semibold">
+                                            {formatReservationTime(reservation.startUtc, reservation.endUtc)} · {reservation.roomName}
+                                        </span>
+                                        <span className="text-sm opacity-80">
+                                            {reservation.userName}
+                                            {reservation.note && ` — ${reservation.note}`}
+                                        </span>
+                                    </button>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className={`badge ${reservationStatusBadges[reservation.status]}`}>{reservationStatusLabels[reservation.status]}</span>
+                                        {reservation.status === ReservationStatus.Pending && (
+                                            <>
+                                                <button className="btn btn-success btn-sm" disabled={approve.isPending} onClick={() => decideApprove(reservation)}>
+                                                    Approve
+                                                </button>
+                                                <button
+                                                    className="btn btn-outline btn-error btn-sm"
+                                                    onClick={() => {
+                                                        openReservation(reservation);
+                                                        setRejecting(true);
+                                                    }}
+                                                >
+                                                    Reject
+                                                </button>
+                                            </>
+                                        )}
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </section>
+            </div>
 
             <Modal open={open !== null} title="Room reservation" onClose={closeReservation} className="max-w-md">
                 {open && (

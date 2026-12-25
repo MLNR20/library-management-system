@@ -48,6 +48,7 @@ import {
     tableXs,
     tableZ,
     wallWindows,
+    westEdge,
     windowStraight,
 } from './floorPlan.ts';
 import { STONE_TILE_HEIGHT, STONE_TILE_WIDTH, createStoneTexture } from './stoneTexture.ts';
@@ -509,7 +510,7 @@ interface CarpetsProps {
  */
 export function Carpets({ hall, storey, seeThrough }: CarpetsProps) {
     const stairs = flightFrame(hall, storey);
-    const west = -hall / 2 + 0.1;
+    const west = westEdge(hall) + 0.1;
     const east = stairs.start - 0.3;
     const north = -hall / 2 + 0.1;
     const south = hall / 2 - 0.1;

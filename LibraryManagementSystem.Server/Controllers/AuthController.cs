@@ -25,6 +25,7 @@ namespace LibraryManagementSystem.Server.Controllers
         IAuditService audit,
         IFirebaseTokenValidator firebase,
         IExternalSignInService externalSignIn,
+        IAccountDeactivationService deactivation,
         ILogger<AuthController> logger) : ControllerBase
     {
         [AllowAnonymous]
@@ -121,11 +122,23 @@ namespace LibraryManagementSystem.Server.Controllers
                     return Problem(statusCode: StatusCodes.Status400BadRequest, title: "That account did not share an email address, so it cannot be used here.");
 
                 case ExternalSignInFailure.EmailInUse:
+                    // The popup has just made a Firebase user, which a deactivated account must not be left with.
+                    if (await userManager.FindByEmailAsync(identity.Email!) is { IsActive: false } deactivated)
+                    {
+                        await deactivation.RemoveFromFirebaseAsync(deactivated.Id, "system");
+                    }
+
                     await audit.WriteAsync(AuditActions.LoginFailed, success: false, target: identity.Email, details: $"{identity.Provider}: email already has a password account");
                     return Problem(statusCode: StatusCodes.Status409Conflict, title: "An account with this email already exists. Sign in with your user name and password instead.");
             }
 
             var user = result.User!;
+            // The popup has just made them a new Firebase user; take it away again.
+            if (!user.IsActive)
+            {
+                await deactivation.RemoveFromFirebaseAsync(user.Id, "system");
+            }
+
             if (!user.IsActive || await userManager.IsLockedOutAsync(user))
             {
                 await audit.WriteAsync(AuditActions.LoginFailed, success: false, target: user.UserName, details: $"{identity.Provider}: account unavailable", userId: user.Id, userName: user.UserName);
@@ -138,6 +151,17 @@ namespace LibraryManagementSystem.Server.Controllers
                 details: $"Signed in with {identity.Provider}",
                 userId: user.Id,
                 userName: user.UserName);
+
+            // The role a new account starts with is recorded like one a librarian hands out, so the audit log says why.
+            if (result.RoleAssigned is { } role)
+            {
+                await audit.WriteAsync(
+                    AuditActions.RoleAssigned,
+                    target: $"{user.UserName}: {role}",
+                    details: $"Default role for a new {identity.Provider} account",
+                    userId: user.Id,
+                    userName: "system");
+            }
 
             var response = await BuildResponseAsync(user);
 
