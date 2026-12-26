@@ -1,3 +1,4 @@
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Sections;
 using LibraryManagementSystem.Server.Services.Sections.Interfaces;
 using LibraryManagementSystem.Server.Settings;
@@ -9,7 +10,8 @@ namespace LibraryManagementSystem.Server.Controllers
     // Every action needs a valid JWT; anonymous callers get 401.
     [ApiController]
     [Authorize]
-    [Route("api/sections")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/sections")]
     public class SectionsController(ISectionService sections) : ControllerBase
     {
         [HttpGet]

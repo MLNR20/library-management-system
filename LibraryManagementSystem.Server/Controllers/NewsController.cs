@@ -1,3 +1,4 @@
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.News;
 using LibraryManagementSystem.Server.Services.News;
 using LibraryManagementSystem.Server.Services.News.Interfaces;
@@ -10,7 +11,8 @@ namespace LibraryManagementSystem.Server.Controllers
     // News is public: anyone can read it and fetch its images (the landing page shows it).
     // Only librarians and administrators write.
     [ApiController]
-    [Route("api/news")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/news")]
     public class NewsController(INewsService news, INewsImageStore images) : ControllerBase
     {
         [HttpGet]

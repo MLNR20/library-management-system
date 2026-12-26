@@ -1,3 +1,4 @@
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Roles;
 using LibraryManagementSystem.Server.Services.Audit;
 using LibraryManagementSystem.Server.Services.Audit.Interfaces;
@@ -13,7 +14,8 @@ namespace LibraryManagementSystem.Server.Controllers
     // A user's roles are baked into the JWT at sign-in, so a change here takes effect the next time that user signs in.
     [ApiController]
     [Authorize(Roles = AppRoles.Administrator)]
-    [Route("api/users")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/users")]
     public class UsersController(
         IUserRoleService userRoles, IAuditService audit, IAccountDeactivationService deactivation) : ControllerBase
     {

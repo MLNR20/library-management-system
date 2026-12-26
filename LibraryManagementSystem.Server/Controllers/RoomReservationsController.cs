@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Reservations;
 using LibraryManagementSystem.Server.Models;
 using LibraryManagementSystem.Server.Services.Reservations.Interfaces;
@@ -13,7 +14,8 @@ namespace LibraryManagementSystem.Server.Controllers
     // by RoomReservation.
     [ApiController]
     [Authorize]
-    [Route("api/room-reservations")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/room-reservations")]
     public class RoomReservationsController(IRoomReservationService reservations) : ControllerBase
     {
         private const string IdempotencyKeyHeader = "Idempotency-Key";

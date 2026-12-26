@@ -1,3 +1,4 @@
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Auth;
 using LibraryManagementSystem.Server.Services.Audit;
 using LibraryManagementSystem.Server.Services.Audit.Interfaces;
@@ -13,7 +14,8 @@ namespace LibraryManagementSystem.Server.Controllers
     // "Forgot password": ask for a link by email, then use the link to choose a new password.
     [ApiController]
     [AllowAnonymous]
-    [Route("api/auth")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/auth")]
     [EnableRateLimiting(RateLimitPolicies.Auth)]
     public class PasswordController(IPasswordResetService passwordReset, IAuditService audit) : ControllerBase
     {

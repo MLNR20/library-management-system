@@ -1,3 +1,4 @@
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.AuditLogs;
 using LibraryManagementSystem.Server.Services.Audit.Interfaces;
 using LibraryManagementSystem.Server.Settings;
@@ -9,7 +10,8 @@ namespace LibraryManagementSystem.Server.Controllers
     // Read-only and for administrators only: the log can be searched but never edited through the API.
     [ApiController]
     [Authorize(Roles = AppRoles.Administrator)]
-    [Route("api/audit-logs")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/audit-logs")]
     public class AuditLogsController(IAuditService audit) : ControllerBase
     {
         [HttpGet]

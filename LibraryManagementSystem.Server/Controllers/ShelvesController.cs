@@ -1,3 +1,4 @@
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Shelves;
 using LibraryManagementSystem.Server.Services.Shelves.Interfaces;
 using LibraryManagementSystem.Server.Settings;
@@ -9,7 +10,8 @@ namespace LibraryManagementSystem.Server.Controllers
     // Every action needs a valid JWT; anonymous callers get 401.
     [ApiController]
     [Authorize]
-    [Route("api/shelves")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/shelves")]
     public class ShelvesController(IShelfService shelves) : ControllerBase
     {
         [HttpGet]

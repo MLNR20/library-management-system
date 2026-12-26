@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Auth;
 using LibraryManagementSystem.Server.Services.Audit;
 using LibraryManagementSystem.Server.Services.Audit.Interfaces;
@@ -12,7 +13,8 @@ namespace LibraryManagementSystem.Server.Controllers
     // Each user sees and ends only their own sign-ins. Ending a session stops its access token within one request.
     [ApiController]
     [Authorize]
-    [Route("api/sessions")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/sessions")]
     public class SessionsController(ISessionService sessions, IAuditService audit) : ControllerBase
     {
         [HttpGet]

@@ -1,3 +1,4 @@
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Announcements;
 using LibraryManagementSystem.Server.Services.Announcements.Interfaces;
 using LibraryManagementSystem.Server.Settings;
@@ -9,7 +10,8 @@ namespace LibraryManagementSystem.Server.Controllers
     // Every action needs a valid JWT (anonymous callers get 401) except GET latest.
     [ApiController]
     [Authorize]
-    [Route("api/announcements")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/announcements")]
     public class AnnouncementsController(IAnnouncementService announcements) : ControllerBase
     {
         [HttpGet]

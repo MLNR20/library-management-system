@@ -31,7 +31,7 @@ namespace LibraryManagementSystem.Server.Tests.Models
         {
             var dto = NewsMapper.ToDto(new NewsPost { Title = "T", Body = "<p>B</p>", ImageFileName = Image });
 
-            Assert.Equal($"/api/news/images/{Image}", dto.ImageUrl);
+            Assert.Equal($"/api/v1/news/images/{Image}", dto.ImageUrl);
         }
 
         [Fact]

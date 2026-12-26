@@ -52,6 +52,7 @@ using LibraryManagementSystem.Server.Services.Sections.Interfaces;
 using LibraryManagementSystem.Server.Services.Shelves;
 using LibraryManagementSystem.Server.Services.Shelves.Interfaces;
 using LibraryManagementSystem.Server.Settings;
+using LibraryManagementSystem.Server.Versioning;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
@@ -77,6 +78,8 @@ try
     // Add services to the container.
 
     builder.Services.AddControllers(options => options.Filters.Add<ValidationFilter>());
+    // Every controller is served under /api/v1 (see ApiVersioning).
+    builder.Services.AddUrlApiVersioning();
     // Error bodies carry the request's id, so a user can quote it and it can be found in the logs.
     builder.Services.AddProblemDetails(options =>
         options.CustomizeProblemDetails = context => context.ProblemDetails.Extensions["requestId"] = context.HttpContext.TraceIdentifier);
@@ -90,8 +93,6 @@ try
     builder.Services.AddExceptionHandler<ConflictExceptionHandler>();
     builder.Services.AddExceptionHandler<IdentityExceptionHandler>();
     builder.Services.AddHttpContextAccessor();
-    // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-    builder.Services.AddOpenApi();
 
     // Entity Framework Core + Identity
     builder.Services.AddSingleton<AuditSaveChangesInterceptor>();
@@ -358,13 +359,18 @@ try
         options.EnrichDiagnosticContext = ConsoleLogging.EnrichRequest;
     });
 
+    // Routing is placed by hand so that an unversioned address is rewritten before an endpoint is chosen.
+    app.UseUnversionedApiAsV1();
+    app.UseRouting();
+
     app.UseDefaultFiles();
     app.MapStaticAssets();
 
     // Configure the HTTP request pipeline.
     if (app.Environment.IsDevelopment())
     {
-        app.MapOpenApi();
+        // One document for each API version: /openapi/v1.json.
+        app.MapOpenApi().WithDocumentPerVersion();
     }
 
     app.UseHttpsRedirection();
@@ -378,6 +384,7 @@ try
     app.MapApiHealthChecks();
     app.MapHub<BorrowingHub>(BorrowingHub.Path);
 
+    app.MapUnknownApiAsNotFound();
     app.MapFallbackToFile("/index.html");
 
     app.Run();

@@ -1,3 +1,4 @@
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Auth;
 using LibraryManagementSystem.Server.Dtos.Roles;
 using LibraryManagementSystem.Server.Services.Audit;
@@ -12,7 +13,8 @@ namespace LibraryManagementSystem.Server.Controllers
     // Administrators only: valid JWT without the role gets 403.
     [ApiController]
     [Authorize(Roles = AppRoles.Administrator)]
-    [Route("api/roles")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/roles")]
     public class RolesController(IRoleService roles, IUserRoleService userRoles, IAuditService audit) : ControllerBase
     {
         [HttpGet]

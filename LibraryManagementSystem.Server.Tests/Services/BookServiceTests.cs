@@ -168,7 +168,7 @@ namespace LibraryManagementSystem.Server.Tests.Services
 
             var created = await service.CreateAsync(Request() with { CoverFileName = CoverA, Edition = "2nd" });
 
-            Assert.Equal($"/api/news/images/{CoverA}", created.CoverUrl);
+            Assert.Equal($"/api/v1/news/images/{CoverA}", created.CoverUrl);
             Assert.Equal("2nd", created.Edition);
             Assert.Equal(CoverA, Assert.Single(SavedBooks).CoverFileName);
         }
@@ -188,7 +188,7 @@ namespace LibraryManagementSystem.Server.Tests.Services
             var created = await service.CreateAsync(Request() with { CoverFileName = CoverA });
 
             var replaced = await service.UpdateAsync(created.Id, Request() with { CoverFileName = CoverB });
-            Assert.Equal($"/api/news/images/{CoverB}", replaced!.CoverUrl);
+            Assert.Equal($"/api/v1/news/images/{CoverB}", replaced!.CoverUrl);
             Assert.Equal([CoverA], images.Deleted);
 
             var removed = await service.UpdateAsync(created.Id, Request());

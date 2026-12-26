@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { api } from '../lib/api.ts';
+import { api, apiVersion } from '../lib/api.ts';
 import type { Faq, NewsPost } from './resources.ts';
 
 /** The newest news articles, or all of them when `take` is left out. Open to visitors who are not signed in. */
@@ -28,4 +28,4 @@ export async function uploadNewsImage(file: File): Promise<string> {
 }
 
 /** Where an uploaded cover image can be shown from. */
-export const newsImageUrl = (fileName: string) => `/api/news/images/${fileName}`;
+export const newsImageUrl = (fileName: string) => `/api/${apiVersion}/news/images/${fileName}`;

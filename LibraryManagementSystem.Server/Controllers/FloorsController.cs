@@ -1,3 +1,4 @@
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Floors;
 using LibraryManagementSystem.Server.Services.Floors.Interfaces;
 using LibraryManagementSystem.Server.Settings;
@@ -9,7 +10,8 @@ namespace LibraryManagementSystem.Server.Controllers
     // Every action needs a valid JWT; anonymous callers get 401.
     [ApiController]
     [Authorize]
-    [Route("api/floors")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/floors")]
     public class FloorsController(IFloorService floors) : ControllerBase
     {
         [HttpGet]

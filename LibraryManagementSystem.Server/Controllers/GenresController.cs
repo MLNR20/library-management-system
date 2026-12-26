@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Genres;
 using LibraryManagementSystem.Server.Services.Genres.Interfaces;
 using LibraryManagementSystem.Server.Settings;
@@ -10,7 +11,8 @@ namespace LibraryManagementSystem.Server.Controllers
     // Every action needs a valid JWT; anonymous callers get 401.
     [ApiController]
     [Authorize]
-    [Route("api/genres")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/genres")]
     public class GenresController(IGenreService genres, IGenrePopularityService popularity) : ControllerBase
     {
         [HttpGet]

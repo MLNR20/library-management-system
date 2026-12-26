@@ -1,3 +1,4 @@
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.News;
 using LibraryManagementSystem.Server.Services.News.Interfaces;
 using LibraryManagementSystem.Server.Settings;
@@ -8,7 +9,8 @@ namespace LibraryManagementSystem.Server.Controllers
 {
     // Questions and answers are public (the landing page shows them); only librarians and administrators write.
     [ApiController]
-    [Route("api/faqs")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/faqs")]
     public class FaqsController(IFaqService faqs) : ControllerBase
     {
         [HttpGet]

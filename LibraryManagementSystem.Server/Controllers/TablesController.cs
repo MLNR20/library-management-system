@@ -1,3 +1,4 @@
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Reservations;
 using LibraryManagementSystem.Server.Models;
 using LibraryManagementSystem.Server.Services.Reservations.Interfaces;
@@ -10,7 +11,8 @@ namespace LibraryManagementSystem.Server.Controllers
     // Everyone signed in can list the tables in service; only librarians and administrators manage them.
     [ApiController]
     [Authorize]
-    [Route("api/tables")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/tables")]
     public class TablesController(IStudyTableService tables) : ControllerBase
     {
         private bool IsStaff() => User.IsInRole(AppRoles.Administrator) || User.IsInRole(AppRoles.Librarian);

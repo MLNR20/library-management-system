@@ -4,8 +4,13 @@ import { clearSession, getAccessToken, loadSession, saveSession } from './authSt
 import type { AuthSession } from './authStorage.ts';
 
 // Defaults to the same-origin /api path, which the Vite dev server proxies to the ASP.NET backend.
+export const apiRoot: string = import.meta.env.VITE_API_BASE_URL ?? '/api';
+
+/** Every REST call goes to this version of the API. The SignalR hub sits at the root and has no version. */
+export const apiVersion = 'v1';
+
 export const api = axios.create({
-    baseURL: import.meta.env.VITE_API_BASE_URL ?? '/api',
+    baseURL: `${apiRoot}/${apiVersion}`,
     headers: { 'Content-Type': 'application/json' },
 });
 

@@ -1,3 +1,4 @@
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Languages;
 using LibraryManagementSystem.Server.Services.Languages.Interfaces;
 using LibraryManagementSystem.Server.Settings;
@@ -9,7 +10,8 @@ namespace LibraryManagementSystem.Server.Controllers
     // Every action needs a valid JWT; anonymous callers get 401.
     [ApiController]
     [Authorize]
-    [Route("api/languages")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/languages")]
     public class LanguagesController(ILanguageService languages) : ControllerBase
     {
         [HttpGet]

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.TimeCards;
 using LibraryManagementSystem.Server.Services.Clock.Interfaces;
 using LibraryManagementSystem.Server.Settings;
@@ -11,7 +12,8 @@ namespace LibraryManagementSystem.Server.Controllers
     // Students and visitors get 403. Roles are read from the JWT, so a newly granted role applies after the next sign-in.
     [ApiController]
     [Authorize(Roles = AppRoles.Staff)]
-    [Route("api/clock")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/clock")]
     public class ClockController(IClockService clock) : ControllerBase
     {
         [HttpGet]

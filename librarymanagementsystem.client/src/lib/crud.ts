@@ -9,7 +9,7 @@ export interface CrudHooks<TDto, TRequest> {
 }
 
 /**
- * Query + mutation hooks for a REST resource served at `/api/{resource}`.
+ * Query + mutation hooks for a REST resource served at `/api/v1/{resource}`.
  * `compare` reorders the list for a resource whose order from the server reads wrongly.
  */
 export function createCrudHooks<TDto, TRequest>(resource: string, compare?: (a: TDto, b: TDto) => number): CrudHooks<TDto, TRequest> {

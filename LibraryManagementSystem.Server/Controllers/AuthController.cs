@@ -1,3 +1,4 @@
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Data;
 using LibraryManagementSystem.Server.Dtos.Auth;
 using LibraryManagementSystem.Server.Mapping;
@@ -16,7 +17,8 @@ namespace LibraryManagementSystem.Server.Controllers
 {
     // Request bodies are validated by ValidationFilter before these actions run.
     [ApiController]
-    [Route("api/auth")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/auth")]
     [EnableRateLimiting(RateLimitPolicies.Auth)]
     public class AuthController(
         UserManager<ApplicationUser> userManager,

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.BookReservations;
 using LibraryManagementSystem.Server.Models;
 using LibraryManagementSystem.Server.Services.BookReservations.Interfaces;
@@ -10,11 +11,12 @@ using Microsoft.AspNetCore.Mvc;
 namespace LibraryManagementSystem.Server.Controllers
 {
     // Students reserve a book, collect it and cancel; asking to give it back, and a librarian approving that return, go
-    // through the loan (POST api/borrowings/{borrowingId}/return and .../approve-return). Staff see every reservation.
+    // through the loan (POST api/v1/borrowings/{borrowingId}/return and .../approve-return). Staff see every reservation.
     // What a reservation may do is enforced by BookReservation.
     [ApiController]
     [Authorize]
-    [Route("api/book-reservations")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/book-reservations")]
     public class BookReservationsController(IBookReservationService reservations, IBorrowingNotifier notifier) : ControllerBase
     {
         [HttpGet]

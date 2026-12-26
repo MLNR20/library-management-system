@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Borrowings;
 using LibraryManagementSystem.Server.Models;
 using LibraryManagementSystem.Server.Services.Borrowings.Interfaces;
@@ -14,7 +15,8 @@ namespace LibraryManagementSystem.Server.Controllers
     // Whether the borrower may borrow at all (active, Student/Visitor role) is enforced by the Borrowing model.
     [ApiController]
     [Authorize]
-    [Route("api/borrowings")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/borrowings")]
     public class BorrowingsController(
         IBorrowingService borrowings, IBorrowingNotifier notifier, ILoanInsightsService insights) : ControllerBase
     {
