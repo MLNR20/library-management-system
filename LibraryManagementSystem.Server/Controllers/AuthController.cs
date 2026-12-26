@@ -72,10 +72,11 @@ namespace LibraryManagementSystem.Server.Controllers
 
             // Locked-out and wrong-password responses are identical so callers cannot probe for accounts;
             // the audit log is admin-only, so it can say which one it was.
-            if (await userManager.IsLockedOutAsync(user))
+            // A deactivated account is answered the same way, and before the password is looked at.
+            if (await AccountStatus.ProblemAsync(userManager, user) is { } unavailable)
             {
-                logger.LogWarning("Login rejected for locked-out user {UserId}", user.Id);
-                await audit.WriteAsync(AuditActions.LoginFailed, success: false, target: user.UserName, details: "Account is locked out", userId: user.Id, userName: user.UserName);
+                logger.LogWarning("Login rejected for user {UserId}: {Reason}", user.Id, unavailable);
+                await audit.WriteAsync(AuditActions.LoginFailed, success: false, target: user.UserName, details: unavailable, userId: user.Id, userName: user.UserName);
                 return InvalidCredentials();
             }
 
@@ -141,7 +142,7 @@ namespace LibraryManagementSystem.Server.Controllers
                 await deactivation.RemoveFromFirebaseAsync(user.Id, "system");
             }
 
-            if (!user.IsActive || await userManager.IsLockedOutAsync(user))
+            if (await AccountStatus.ProblemAsync(userManager, user) is not null)
             {
                 await audit.WriteAsync(AuditActions.LoginFailed, success: false, target: user.UserName, details: $"{identity.Provider}: account unavailable", userId: user.Id, userName: user.UserName);
                 return Problem(statusCode: StatusCodes.Status401Unauthorized, title: "This account is not available.");
@@ -230,7 +231,7 @@ namespace LibraryManagementSystem.Server.Controllers
             }
 
             var user = await userManager.FindByIdAsync(session.UserId);
-            if (user is null || !user.IsActive || await userManager.IsLockedOutAsync(user))
+            if (user is null || await AccountStatus.ProblemAsync(userManager, user) is not null)
             {
                 await sessions.RevokeAsync(session.Id, session.UserId, "Account unavailable");
 

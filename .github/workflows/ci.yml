@@ -124,6 +124,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Test
+        run: npm test
+
       # Type-checks, then builds.
       - name: Build
         run: npm run build

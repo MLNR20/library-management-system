@@ -6,6 +6,7 @@ import { useDueLoans } from '../../api/loanInsights.ts';
 import { useApproveRoomReservation, useRoomReservations } from '../../api/rooms.ts';
 import { formatReservationTime, ReservationStatus } from '../../api/tables.ts';
 import { getErrorMessage } from '../../lib/api.ts';
+import { ChargeFeeButton } from '../penalties/ChargeFeeButton.tsx';
 import { QueueCard } from './QueueCard.tsx';
 
 /** How many overdue loans the summary shows before sending the reader to the full page. */
@@ -147,7 +148,7 @@ export function ReturnsToApprove() {
 
     // Oldest request first, as on the Book returns page.
     const waiting = (reservations.data ?? [])
-        .filter(r => r.status === BookReservationStatus.ReturnRequested)
+        .filter(r => r.status === BookReservationStatus.ReturnRequested || reservationActions(r).canCharge)
         .sort((a, b) => (a.returnRequestedAtUtc ?? '').localeCompare(b.returnRequestedAtUtc ?? ''));
 
     return (
@@ -190,7 +191,13 @@ export function ReturnsToApprove() {
                                 {reservation.returnRequestedAtUtc && formatDay(reservation.returnRequestedAtUtc)}
                             </td>
                             <td className="text-right">
-                                {reservation.borrowingId && (
+                                {reservation.borrowingId && reservationActions(reservation).canCharge ? (
+                                    <ChargeFeeButton
+                                        borrowingId={reservation.borrowingId}
+                                        bookTitle={reservation.bookTitle}
+                                        borrowerName={reservation.studentName}
+                                    />
+                                ) : reservation.borrowingId && (
                                     <button
                                         className="btn btn-success btn-sm"
                                         disabled={approve.isPending || !reservationActions(reservation).canApproveReturn}

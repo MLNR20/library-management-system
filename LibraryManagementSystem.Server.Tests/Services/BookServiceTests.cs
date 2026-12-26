@@ -1,4 +1,4 @@
-using LibraryManagementSystem.Server.Dtos.Books;
+﻿using LibraryManagementSystem.Server.Dtos.Books;
 using LibraryManagementSystem.Server.Models;
 using LibraryManagementSystem.Server.Services.Books;
 using LibraryManagementSystem.Server.Tests.Fakes;
@@ -205,6 +205,34 @@ namespace LibraryManagementSystem.Server.Tests.Services
             await service.DeleteAsync(created.Id);
 
             Assert.Equal([CoverA], images.Deleted);
+        }
+
+        // ---- Deleting a book with history ----
+
+        [Theory]
+        [InlineData("loan")]
+        [InlineData("reservation")]
+        [InlineData("fee")]
+        public async Task Delete_is_refused_and_keeps_the_book_when_it_has_history(string history)
+        {
+            var created = await service.CreateAsync(Request());
+            switch (history)
+            {
+                case "loan":
+                    unitOfWork.Fake<Borrowing>().Items.Add(new Borrowing { BookId = created.Id, ReturnedAtUtc = DateTime.UtcNow });
+                    break;
+                case "reservation":
+                    unitOfWork.Fake<BookReservation>().Items.Add(
+                        new BookReservation { BookId = created.Id, Status = BookReservationStatus.Cancelled });
+                    break;
+                default:
+                    unitOfWork.Fake<PenaltyFee>().Items.Add(new PenaltyFee { BookId = created.Id });
+                    break;
+            }
+
+            await Assert.ThrowsAsync<BookHasHistoryException>(() => service.DeleteAsync(created.Id));
+
+            Assert.Single(SavedBooks);
         }
     }
 }

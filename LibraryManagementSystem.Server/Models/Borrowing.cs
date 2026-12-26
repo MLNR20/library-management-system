@@ -35,6 +35,9 @@ namespace LibraryManagementSystem.Server.Models
         [Range(0, double.MaxValue)]
         public decimal PenaltyAmount { get; set; }
 
+        // Set when the loan was closed with a penalty fee because the book was lost or damaged, not handed back.
+        public bool ClosedForReimbursement { get; set; }
+
         [NotMapped]
         public bool IsReturned => ReturnedAtUtc is not null;
 
@@ -137,6 +140,26 @@ namespace LibraryManagementSystem.Server.Models
             {
                 Book.TransitionTo(BookStatus.Available);
             }
+        }
+
+        // The book was lost or damaged while out: closes the loan so the overdue penalty stops growing. The book keeps its
+        // Lost or Damaged status. As with a return, the penalty clock stopped when the borrower asked to return it.
+        // Book must be loaded.
+        public void CloseForReimbursement(DateTime nowUtc, decimal penaltyPerDay)
+        {
+            if (IsReturned)
+            {
+                throw new BorrowingException("This loan has already been closed.");
+            }
+
+            if (Book.Status is not (BookStatus.Lost or BookStatus.Damaged))
+            {
+                throw new BorrowingException($"Mark '{Book.Title}' as lost or damaged before charging for it.");
+            }
+
+            ReturnedAtUtc = ReturnRequestedAtUtc ?? nowUtc;
+            PenaltyAmount = CalculatePenalty(ReturnedAtUtc.Value, penaltyPerDay);
+            ClosedForReimbursement = true;
         }
 
         // Whole days past the due date, counting a started day as a full one; zero when on time.

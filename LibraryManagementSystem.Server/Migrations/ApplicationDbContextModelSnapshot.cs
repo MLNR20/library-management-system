@@ -18,7 +18,7 @@ namespace LibraryManagementSystem.Server.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasAnnotation("Npgsql:CollationDefinition:ignore_case", "und-u-ks-level2,und-u-ks-level2,icu,False")
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -362,6 +362,9 @@ namespace LibraryManagementSystem.Server.Migrations
                     b.Property<DateTime>("BorrowedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("ClosedForReimbursement")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime>("DueAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -653,6 +656,66 @@ namespace LibraryManagementSystem.Server.Migrations
                         .IsUnique();
 
                     b.ToTable("Notifications");
+                });
+
+            modelBuilder.Entity("LibraryManagementSystem.Server.Models.PenaltyFee", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BookId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("BorrowingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ClearedById")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<DateTime?>("ClearedDateUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("DateIssuedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("PenaltyAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("Remarks")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookId");
+
+                    b.HasIndex("BorrowingId")
+                        .IsUnique();
+
+                    b.HasIndex("ClearedById");
+
+                    b.HasIndex("UserId", "Status");
+
+                    b.ToTable("PenaltyFees");
                 });
 
             modelBuilder.Entity("LibraryManagementSystem.Server.Models.RoomReservation", b =>
@@ -1309,6 +1372,39 @@ namespace LibraryManagementSystem.Server.Migrations
                     b.Navigation("Borrowing");
 
                     b.Navigation("Subscription");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("LibraryManagementSystem.Server.Models.PenaltyFee", b =>
+                {
+                    b.HasOne("LibraryManagementSystem.Server.Models.Book", "Book")
+                        .WithMany()
+                        .HasForeignKey("BookId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("LibraryManagementSystem.Server.Models.Borrowing", "Borrowing")
+                        .WithMany()
+                        .HasForeignKey("BorrowingId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LibraryManagementSystem.Server.Data.ApplicationUser", "ClearedBy")
+                        .WithMany()
+                        .HasForeignKey("ClearedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LibraryManagementSystem.Server.Data.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Book");
+
+                    b.Navigation("Borrowing");
+
+                    b.Navigation("ClearedBy");
 
                     b.Navigation("User");
                 });

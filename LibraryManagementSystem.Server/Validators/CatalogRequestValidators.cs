@@ -1,4 +1,5 @@
-using FluentValidation;
+﻿using FluentValidation;
+using LibraryManagementSystem.Server.Dtos.Penalties;
 using LibraryManagementSystem.Server.Dtos.Announcements;
 using LibraryManagementSystem.Server.Dtos.Authors;
 using LibraryManagementSystem.Server.Dtos.Books;
@@ -177,6 +178,43 @@ namespace LibraryManagementSystem.Server.Validators
             RuleFor(x => x.FloorId).NotEmpty();
             RuleFor(x => x.ShelfId).NotEmpty();
             RuleFor(x => x.Model).IsInEnum();
+        }
+    }
+
+    public class ChargeLoanRequestValidator : AbstractValidator<ChargeLoanRequest>
+    {
+        public ChargeLoanRequestValidator()
+        {
+            RuleFor(x => x.Amount).GreaterThan(0).LessThanOrEqualTo(PenaltyFee.MaxAmount).PrecisionScale(18, 2, true);
+            RuleFor(x => x.Remarks).MaximumLength(PenaltyFee.RemarksMaxLength);
+        }
+    }
+
+    public class CreatePenaltyFeeRequestValidator : AbstractValidator<CreatePenaltyFeeRequest>
+    {
+        public CreatePenaltyFeeRequestValidator()
+        {
+            RuleFor(x => x.UserId).NotEmpty();
+            RuleFor(x => x.BookId).NotEmpty();
+            RuleFor(x => x.Amount).GreaterThan(0).LessThanOrEqualTo(PenaltyFee.MaxAmount).PrecisionScale(18, 2, true);
+            RuleFor(x => x.Remarks).MaximumLength(PenaltyFee.RemarksMaxLength);
+        }
+    }
+
+    public class UpdatePenaltyFeeRequestValidator : AbstractValidator<UpdatePenaltyFeeRequest>
+    {
+        public UpdatePenaltyFeeRequestValidator()
+        {
+            RuleFor(x => x.Amount).GreaterThan(0).LessThanOrEqualTo(PenaltyFee.MaxAmount).PrecisionScale(18, 2, true);
+            RuleFor(x => x.Remarks).MaximumLength(PenaltyFee.RemarksMaxLength);
+        }
+    }
+
+    public class ResolvePenaltyFeeRequestValidator : AbstractValidator<ResolvePenaltyFeeRequest>
+    {
+        public ResolvePenaltyFeeRequestValidator()
+        {
+            RuleFor(x => x.Remarks).MaximumLength(PenaltyFee.RemarksMaxLength);
         }
     }
 }

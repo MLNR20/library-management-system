@@ -26,5 +26,8 @@ namespace LibraryManagementSystem.Server.Services.Roles.Interfaces
         // Returns null when the user does not exist. Removing a role the user does not hold is a no-op.
         // Throws InvalidOperationException when it would remove the Administrator role from the last administrator.
         Task<UserRolesDto?> RemoveAsync(string userId, string roleName, CancellationToken cancellationToken = default);
+
+        // Throws InvalidOperationException when deactivating the user would leave no active administrator.
+        Task EnsureCanDeactivateAsync(string userId, CancellationToken cancellationToken = default);
     }
 }

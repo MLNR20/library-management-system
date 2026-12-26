@@ -28,6 +28,7 @@ import { StudentBooksPage } from './pages/StudentBooksPage.tsx';
 import { StudentMyBooksPage } from './pages/StudentMyBooksPage.tsx';
 import { StudentLoanBalancePage } from './pages/StudentLoanBalancePage.tsx';
 import { BookReturnsPage } from './pages/BookReturnsPage.tsx';
+import { PenaltyFeesPage } from './pages/PenaltyFeesPage.tsx';
 import { DueLoansPage } from './pages/DueLoansPage.tsx';
 import { StudentTablesPage } from './pages/StudentTablesPage.tsx';
 import { StudentRoomsPage } from './pages/StudentRoomsPage.tsx';
@@ -92,6 +93,7 @@ const routes: RouteObject[] = [
                             { path: 'announcements', element: <AnnouncementsPage /> },
                             { path: 'time-cards', element: <TimeCardsPage /> },
                             { path: 'book-returns', element: <BookReturnsPage /> },
+                            { path: 'penalty-fees', element: <PenaltyFeesPage /> },
                             { path: 'due-loans', element: <DueLoansPage /> },
                             { path: 'reservations', element: <ReservationsPage /> },
                             { path: 'room-reservations', element: <RoomReservationsPage /> },

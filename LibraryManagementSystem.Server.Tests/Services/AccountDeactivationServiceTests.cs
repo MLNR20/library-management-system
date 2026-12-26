@@ -1,4 +1,5 @@
 using LibraryManagementSystem.Server.Data;
+using LibraryManagementSystem.Server.Hubs;
 using LibraryManagementSystem.Server.Services.Audit;
 using LibraryManagementSystem.Server.Services.Auth;
 using LibraryManagementSystem.Server.Services.Auth.Interfaces;
@@ -6,12 +7,14 @@ using LibraryManagementSystem.Server.Settings;
 using LibraryManagementSystem.Server.Tests.Fakes;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace LibraryManagementSystem.Server.Tests.Services
 {
     public class AccountDeactivationServiceTests
     {
         private readonly RecordingAudit audit = new();
+        private readonly SessionService sessions = new(new InMemoryUnitOfWork(), Options.Create(new JwtSettings { RefreshTokenDays = 7 }));
 
         private static readonly UserLoginInfo Google = new("google.com", "1234567890", "google.com");
 
@@ -61,6 +64,8 @@ namespace LibraryManagementSystem.Server.Tests.Services
                 new UserManager<ApplicationUser>(
                     new OneUserStore(account, logins), null!, null!, null!, null!, null!, null!, null!, NullLogger<UserManager<ApplicationUser>>.Instance),
                 audit,
+                sessions,
+                new HubConnections(),
                 NullLogger<AccountDeactivationService>.Instance);
 
         private Task RemoveAsync(IFirebaseUsers firebase, params UserLoginInfo[] logins) =>

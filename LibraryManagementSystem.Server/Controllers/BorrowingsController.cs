@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Borrowings;
+using LibraryManagementSystem.Server.Dtos.Penalties;
 using LibraryManagementSystem.Server.Models;
 using LibraryManagementSystem.Server.Services.Borrowings.Interfaces;
 using LibraryManagementSystem.Server.Settings;
@@ -65,6 +66,10 @@ namespace LibraryManagementSystem.Server.Controllers
             {
                 return Problem(statusCode: StatusCodes.Status404NotFound, detail: ex.Message);
             }
+            catch (OutstandingPenaltyException ex)
+            {
+                return Problem(statusCode: StatusCodes.Status409Conflict, detail: ex.Message, type: OutstandingPenaltyException.ProblemType);
+            }
             catch (BorrowingException ex)
             {
                 return Problem(statusCode: StatusCodes.Status409Conflict, detail: ex.Message);
@@ -80,6 +85,12 @@ namespace LibraryManagementSystem.Server.Controllers
         [Authorize(Roles = AppRoles.Staff)]
         public Task<ActionResult<BorrowingDto>> ApproveReturn(Guid id, CancellationToken cancellationToken) =>
             RunAsync(() => borrowings.ApproveReturnAsync(id, CurrentUserName(), cancellationToken));
+
+        // The book was lost or damaged while on loan: closes the loan and issues a penalty fee to the borrower.
+        [HttpPost("{id:guid}/charge")]
+        [Authorize(Roles = AppRoles.Staff)]
+        public Task<ActionResult<BorrowingDto>> Charge(Guid id, ChargeLoanRequest request, CancellationToken cancellationToken) =>
+            RunAsync(() => borrowings.CloseForReimbursementAsync(id, request, cancellationToken));
 
         private async Task<ActionResult<BorrowingDto>> RunAsync(Func<Task<BorrowingDto?>> action)
         {

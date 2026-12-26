@@ -12,6 +12,7 @@ import { EditIcon, TrashIcon } from '../ui/icons.tsx';
 import { Modal } from '../ui/Modal.tsx';
 import { getErrorMessage } from '../../lib/api.ts';
 import type { CrudHooks } from '../../lib/crud.ts';
+import { problemType, problemTypes } from '../../lib/problems.ts';
 
 interface CrudPageProps<TDto extends { id: string }, TRequest, TSchema extends z.ZodType<FieldValues, FieldValues>> {
     title: string;
@@ -186,6 +187,11 @@ export function CrudPage<
                 message={`Delete "${deleting ? itemLabel(deleting) : ''}"? This cannot be undone.`}
                 isPending={remove.isPending}
                 error={remove.error ? getErrorMessage(remove.error) : undefined}
+                blocked={
+                    problemType(remove.error) === problemTypes.bookHasHistory
+                        ? { title: `This ${singular} cannot be deleted`, reason: getErrorMessage(remove.error) }
+                        : undefined
+                }
                 onConfirm={handleDelete}
                 onCancel={() => setDeleting(null)}
             />

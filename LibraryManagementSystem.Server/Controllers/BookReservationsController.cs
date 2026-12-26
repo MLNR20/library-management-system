@@ -35,6 +35,10 @@ namespace LibraryManagementSystem.Server.Controllers
             {
                 return Problem(statusCode: StatusCodes.Status404NotFound, detail: ex.Message);
             }
+            catch (OutstandingPenaltyException ex)
+            {
+                return Problem(statusCode: StatusCodes.Status409Conflict, detail: ex.Message, type: OutstandingPenaltyException.ProblemType);
+            }
             catch (BorrowingException ex)
             {
                 return Problem(statusCode: StatusCodes.Status409Conflict, detail: ex.Message);
@@ -79,6 +83,10 @@ namespace LibraryManagementSystem.Server.Controllers
             catch (UnauthorizedAccessException)
             {
                 return Forbid();
+            }
+            catch (OutstandingPenaltyException ex)
+            {
+                return Problem(statusCode: StatusCodes.Status409Conflict, detail: ex.Message, type: OutstandingPenaltyException.ProblemType);
             }
             catch (BorrowingException ex)
             {

@@ -89,6 +89,9 @@ namespace LibraryManagementSystem.Server.Services.Books
                 return false;
             }
 
+            // A borrow or reservation made after this check changes the book's RowVersion, so the delete then fails as a 409.
+            await new BookDeletionValidator(unitOfWork).EnsureCanDeleteAsync(book, cancellationToken);
+
             // The AuthorBook / BookLanguage join rows are removed by the database cascade.
             unitOfWork.Books.Remove(book);
             await unitOfWork.SaveChangesAsync(cancellationToken);

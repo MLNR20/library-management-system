@@ -10,6 +10,8 @@ import { BookStatus, bookHooks, genreHooks, rowLabel } from '../api/resources.ts
 import type { Book } from '../api/resources.ts';
 import { useReserveBook } from '../api/bookReservations.ts';
 import { getErrorMessage } from '../lib/api.ts';
+import { problemType, problemTypes } from '../lib/problems.ts';
+import { OutstandingFeesDialog } from '../components/penalties/OutstandingFeesDialog.tsx';
 
 // What a reader needs to know, in plain words (a lost or damaged copy is simply not available).
 const statusLabel: Record<BookStatus, string> = {
@@ -41,6 +43,7 @@ export function StudentBooksPage() {
     const reserve = useReserveBook();
     const [reserved, setReserved] = useState<string>();
     const [reserveError, setReserveError] = useState<string>();
+    const [owesFees, setOwesFees] = useState(false);
 
     // What the 3D view shows the way to.
     const target = useMemo<FindTarget | null>(() => {
@@ -59,7 +62,10 @@ export function StudentBooksPage() {
         setReserveError(undefined);
         reserve.mutate(book.id, {
             onSuccess: () => setReserved(book.title),
-            onError: error => setReserveError(getErrorMessage(error)),
+            onError: error => {
+                if (problemType(error) === problemTypes.outstandingPenaltyFees) setOwesFees(true);
+                else setReserveError(getErrorMessage(error));
+            },
         });
     };
 
@@ -166,6 +172,7 @@ export function StudentBooksPage() {
                     </div>
 
                     <WayDialog target={target} walk={walking} onClose={() => setSelectedId(null)} />
+                    <OutstandingFeesDialog open={owesFees} onClose={() => setOwesFees(false)} />
                 </Page>
             </div>
         </div>

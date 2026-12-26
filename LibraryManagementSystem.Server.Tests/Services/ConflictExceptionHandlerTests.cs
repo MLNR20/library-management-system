@@ -1,5 +1,6 @@
 using LibraryManagementSystem.Server.Filters;
 using LibraryManagementSystem.Server.Models;
+using LibraryManagementSystem.Server.Services.Books;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -41,6 +42,17 @@ namespace LibraryManagementSystem.Server.Tests.Services
             Assert.True(handled);
             Assert.Equal(StatusCodes.Status409Conflict, status);
             Assert.Contains("cannot go from lost to borrowed", body);
+        }
+
+        [Fact]
+        public async Task A_book_with_history_becomes_a_409_the_client_can_recognise()
+        {
+            var (handled, status, body) = await RunAsync(new BookHasHistoryException("Dune"));
+
+            Assert.True(handled);
+            Assert.Equal(StatusCodes.Status409Conflict, status);
+            Assert.Contains("cannot be deleted", body);
+            Assert.Contains(BookHasHistoryException.ProblemType, body);
         }
 
         [Fact]

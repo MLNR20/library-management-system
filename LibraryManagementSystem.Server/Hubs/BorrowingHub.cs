@@ -8,7 +8,7 @@ namespace LibraryManagementSystem.Server.Hubs
     // Client methods: "BorrowingChanged" (a loan was opened or returned) and "PenaltyUpdated" (an overdue penalty grew),
     // both carrying a BorrowingDto.
     [Authorize]
-    public class BorrowingHub : Hub
+    public class BorrowingHub(IHubConnections connections) : Hub
     {
         public const string Path = "/api/hubs/borrowings";
         public const string BorrowingChanged = "BorrowingChanged";
@@ -22,7 +22,22 @@ namespace LibraryManagementSystem.Server.Hubs
                 await Groups.AddToGroupAsync(Context.ConnectionId, AdministratorsGroup);
             }
 
+            if (Context.UserIdentifier is { } userId)
+            {
+                connections.Add(userId, Context);
+            }
+
             await base.OnConnectedAsync();
+        }
+
+        public override Task OnDisconnectedAsync(Exception? exception)
+        {
+            if (Context.UserIdentifier is { } userId)
+            {
+                connections.Remove(userId, Context.ConnectionId);
+            }
+
+            return base.OnDisconnectedAsync(exception);
         }
     }
 }

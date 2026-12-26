@@ -23,6 +23,8 @@ import {
 import type { BookReservation } from '../api/bookReservations.ts';
 import { bookStatusLabels } from '../api/resources.ts';
 import { getErrorMessage } from '../lib/api.ts';
+import { problemType, problemTypes } from '../lib/problems.ts';
+import { OutstandingFeesDialog } from '../components/penalties/OutstandingFeesDialog.tsx';
 
 const description =
     'Books you have reserved or borrowed. When you bring a book back, ask to return it here; it counts as returned once a librarian approves.';
@@ -35,18 +37,26 @@ export function StudentMyBooksPage() {
     const requestReturn = useRequestBookReturn();
     const toast = useToast();
     const [error, setError] = useState<string>();
+    const [owesFees, setOwesFees] = useState(false);
     const [tab, setTab] = useState<'now' | 'history'>('now');
 
     const run = (start: () => void) => {
         setError(undefined);
         start();
     };
-    const onError = (err: Error) => setError(getErrorMessage(err));
+    const onError = (err: Error) => {
+        if (problemType(err) === problemTypes.outstandingPenaltyFees) setOwesFees(true);
+        else setError(getErrorMessage(err));
+    };
     const busy = cancel.isPending || collect.isPending || requestReturn.isPending;
 
     const items = reservations.data ?? [];
-    const current = items.filter(r => r.status !== BookReservationStatus.Returned && r.status !== BookReservationStatus.Cancelled);
-    const past = items.filter(r => r.status === BookReservationStatus.Returned || r.status === BookReservationStatus.Cancelled);
+    const isOver = (r: BookReservation) =>
+        r.status === BookReservationStatus.Returned ||
+        r.status === BookReservationStatus.Cancelled ||
+        r.status === BookReservationStatus.ForReimbursement;
+    const current = items.filter(r => !isOver(r));
+    const past = items.filter(isOver);
 
     // With no reservations at all, the empty state introduces the page itself, so the header is not shown.
     const isEmpty = !reservations.isError && !reservations.isLoading && items.length === 0;
@@ -172,6 +182,7 @@ export function StudentMyBooksPage() {
                     </div>
                 </div>
             )}
+            <OutstandingFeesDialog open={owesFees} onClose={() => setOwesFees(false)} />
         </Page>
     );
 }

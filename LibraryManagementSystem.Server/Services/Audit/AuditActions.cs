@@ -29,6 +29,11 @@ namespace LibraryManagementSystem.Server.Services.Audit
         public const string BookReservationCancelled = "BookReservation.Cancelled";
         public const string BookCollected = "BookReservation.Collected";
 
+        public const string PenaltyFeeIssued = "PenaltyFee.Issued";
+        public const string PenaltyFeeUpdated = "PenaltyFee.Updated";
+        public const string PenaltyFeeDeleted = "PenaltyFee.Deleted";
+        public const string PenaltyFeeCleared = "PenaltyFee.Cleared";
+
         public const string TableRequested = "Table.Requested";
         public const string TableApproved = "Table.Approved";
         public const string TableRejected = "Table.Rejected";

@@ -143,7 +143,9 @@ namespace LibraryManagementSystem.Server.Services.Auth
         {
             var now = DateTime.UtcNow;
 
-            return unitOfWork.Repository<UserSession>().AnyAsync(s => s.Id == sessionId && s.RevokedAtUtc == null && s.ExpiresAtUtc > now, cancellationToken);
+            // The account is checked too, so a session opened while it was being deactivated does not work either.
+            return unitOfWork.Repository<UserSession>().AnyAsync(
+                s => s.Id == sessionId && s.RevokedAtUtc == null && s.ExpiresAtUtc > now && s.User.IsActive, cancellationToken);
         }
     }
 }

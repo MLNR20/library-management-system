@@ -109,6 +109,19 @@ namespace LibraryManagementSystem.Server.Controllers
         [HttpPut("{id}/active")]
         public async Task<ActionResult<UserRolesDto>> SetActive(string id, SetUserActiveRequest request, CancellationToken cancellationToken)
         {
+            try
+            {
+                // Deactivated accounts cannot sign in, so the last active administrator must stay active.
+                if (!request.IsActive)
+                {
+                    await userRoles.EnsureCanDeactivateAsync(id, cancellationToken);
+                }
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Problem(statusCode: StatusCodes.Status409Conflict, detail: ex.Message);
+            }
+
             if (!await deactivation.SetActiveAsync(id, request.IsActive))
             {
                 return NotFound();

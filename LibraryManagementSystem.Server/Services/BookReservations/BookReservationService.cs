@@ -7,6 +7,7 @@ using LibraryManagementSystem.Server.Repositories;
 using LibraryManagementSystem.Server.Services.Audit;
 using LibraryManagementSystem.Server.Services.Audit.Interfaces;
 using LibraryManagementSystem.Server.Services.BookReservations.Interfaces;
+using LibraryManagementSystem.Server.Services.Penalties;
 using LibraryManagementSystem.Server.Services.Subscriptions;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Identity;
@@ -59,6 +60,7 @@ namespace LibraryManagementSystem.Server.Services.BookReservations
                 throw new BookReservationException(problem);
             }
 
+            await unitOfWork.EnsureNoneOutstandingAsync(requesterId, cancellationToken);
             var reservation = BookReservation.Reserve(book, user, roles, now);
 
             await unitOfWork.Repository<BookReservation>().AddAsync(reservation, cancellationToken);
@@ -103,6 +105,7 @@ namespace LibraryManagementSystem.Server.Services.BookReservations
 
             var now = DateTime.UtcNow;
             var roles = await userManager.GetRolesAsync(reservation.Student);
+            await unitOfWork.EnsureNoneOutstandingAsync(reservation.StudentId, cancellationToken);
             var borrowing = reservation.Collect(roles, now, TimeSpan.FromDays(settings.LoanPeriodDays));
 
             await unitOfWork.Repository<Borrowing>().AddAsync(borrowing, cancellationToken);

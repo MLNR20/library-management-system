@@ -39,6 +39,8 @@ using LibraryManagementSystem.Server.Services.Languages;
 using LibraryManagementSystem.Server.Services.Languages.Interfaces;
 using LibraryManagementSystem.Server.Services.News;
 using LibraryManagementSystem.Server.Services.News.Interfaces;
+using LibraryManagementSystem.Server.Services.Penalties;
+using LibraryManagementSystem.Server.Services.Penalties.Interfaces;
 using LibraryManagementSystem.Server.Services.Notifications;
 using LibraryManagementSystem.Server.Services.Notifications.Interfaces;
 using LibraryManagementSystem.Server.Services.Reservations;
@@ -255,7 +257,9 @@ try
         .ValidateDataAnnotations()
         .ValidateOnStart();
     builder.Services.AddSignalR();
+    builder.Services.AddSingleton<IHubConnections, HubConnections>();
     builder.Services.AddScoped<IBorrowingService, BorrowingService>();
+    builder.Services.AddScoped<IPenaltyFeeService, PenaltyFeeService>();
     builder.Services.AddScoped<ILoanInsightsService, LoanInsightsService>();
     builder.Services.AddScoped<IDashboardService, DashboardService>();
     builder.Services.AddScoped<IBookReservationService, BookReservationService>();

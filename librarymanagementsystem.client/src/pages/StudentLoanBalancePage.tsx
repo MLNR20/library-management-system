@@ -8,11 +8,14 @@ import { EmptyState } from '../components/ui/EmptyState.tsx';
 import libraryIllustration from '../assets/illustrations/library-bro.svg';
 import studyingIllustration from '../assets/illustrations/studying-bro.svg';
 import { BanknotesIcon, CheckCircleIcon, LoanIcon, ReceiptIcon, WarningIcon } from '../components/ui/icons.tsx';
-import { useBorrowings } from '../api/borrowings.ts';
+import { BorrowingStatus, useBorrowings } from '../api/borrowings.ts';
+import { PenaltyFeeStatus, usePenaltyFees } from '../api/penalties.ts';
+import { feeColumns, feeStatusFilter } from '../components/penalties/penaltyColumns.tsx';
 import type { Borrowing } from '../api/borrowings.ts';
 import { formatDay } from '../api/bookReservations.ts';
 import { getErrorMessage } from '../lib/api.ts';
 
+const feeFilters = [feeStatusFilter];
 const amount = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const description = 'The books you have on loan and any penalty for returning them late. Bring a book back by its due date to avoid one.';
@@ -24,23 +27,28 @@ const description = 'The books you have on loan and any penalty for returning th
 export function StudentLoanBalancePage() {
     const borrowings = useBorrowings();
     const loans = borrowings.data;
+    const fees = usePenaltyFees(true);
     const [tab, setTab] = useState<'open' | 'returned'>('open');
 
     // The tables need stable arrays, so split the loans once per fetch.
     const { open, returned } = useMemo(
         () => ({
             open: (loans ?? []).filter(loan => loan.returnedAtUtc === null),
-            returned: (loans ?? []).filter(loan => loan.returnedAtUtc !== null),
+            // A loan closed with a fee is listed with the fees, not as a return.
+            returned: (loans ?? []).filter(loan => loan.returnedAtUtc !== null && loan.status !== BorrowingStatus.ForReimbursement),
         }),
         [loans],
     );
     const overdue = open.filter(loan => loan.isOverdue);
-    const accruing = sum(open);
+    const owed = (fees.data ?? [])
+        .filter(fee => fee.status === PenaltyFeeStatus.Unpaid)
+        .reduce((total, fee) => total + fee.penaltyAmount, 0);
+    const accruing = sum(open) + owed;
     const charged = sum(returned);
     const lateReturns = returned.filter(loan => loan.penaltyAmount > 0);
 
     // With no loans at all, the empty state introduces the page itself, so the header is not shown.
-    const isEmpty = !borrowings.isError && !borrowings.isLoading && (loans ?? []).length === 0;
+    const isEmpty = !borrowings.isError && !borrowings.isLoading && (loans ?? []).length === 0 && !fees.data?.length;
 
     return (
         <Page title="Loan balance" description={isEmpty ? undefined : description} hideHeader={isEmpty}>
@@ -70,7 +78,7 @@ export function StudentLoanBalancePage() {
                         <StatCard
                             label="Balance due"
                             value={amount.format(accruing)}
-                            hint={overdue.length > 0 ? 'Still growing while a book is overdue' : 'Nothing overdue'}
+                            hint={overdue.length > 0 ? 'Still growing while a book is overdue' : owed > 0 ? 'Unpaid penalty fees' : 'Nothing overdue'}
                             icon={<BanknotesIcon />}
                             tone={accruing > 0 ? 'error' : 'primary'}
                         />
@@ -142,6 +150,28 @@ export function StudentLoanBalancePage() {
                                 <LoanTable loans={returned} showReturned />
                             )}
                         </div>
+                    </section>
+
+                    <section className="flex flex-col gap-3" aria-labelledby="penalty-fees-heading">
+                        <h2 id="penalty-fees-heading" className="text-lg font-bold">
+                            Penalty fees
+                        </h2>
+                        {fees.isError ? (
+                            <div role="alert" className="alert alert-error alert-soft">
+                                Could not load your penalty fees: {getErrorMessage(fees.error)}
+                            </div>
+                        ) : (
+                            <DataTable
+                                data={fees.data}
+                                columns={feeColumns}
+                                filters={feeFilters}
+                                searchPlaceholder="Search fees..."
+                                isLoading={fees.isLoading}
+                                emptyMessage="You have no penalty fees."
+                                initialPageSize={5}
+                                pageSizeOptions={[5, 10, 20]}
+                            />
+                        )}
                     </section>
                 </div>
             )}

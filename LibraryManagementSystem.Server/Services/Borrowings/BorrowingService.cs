@@ -6,6 +6,8 @@ using LibraryManagementSystem.Server.Repositories;
 using LibraryManagementSystem.Server.Services.Audit;
 using LibraryManagementSystem.Server.Services.Audit.Interfaces;
 using LibraryManagementSystem.Server.Services.Borrowings.Interfaces;
+using LibraryManagementSystem.Server.Services.Penalties;
+using LibraryManagementSystem.Server.Dtos.Penalties;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -59,6 +61,7 @@ namespace LibraryManagementSystem.Server.Services.Borrowings
 
             var now = DateTime.UtcNow;
             var roles = await userManager.GetRolesAsync(user);
+            await unitOfWork.EnsureNoneOutstandingAsync(borrowerId, cancellationToken);
             var borrowing = Borrowing.Start(book, user, roles, now, TimeSpan.FromDays(settings.LoanPeriodDays));
 
             await unitOfWork.Repository<Borrowing>().AddAsync(borrowing, cancellationToken);
@@ -126,6 +129,52 @@ namespace LibraryManagementSystem.Server.Services.Borrowings
                 AuditActions.BookReturned,
                 target: $"{borrowing.Book.Title}: {borrowing.User.UserName}",
                 details: borrowing.PenaltyAmount > 0 ? $"Penalty {borrowing.PenaltyAmount:0.00}" : null,
+                cancellationToken: cancellationToken);
+
+            return BorrowingMapper.ToDto(borrowing, now, settings.PenaltyPerDay);
+        }
+
+        public async Task<BorrowingDto?> CloseForReimbursementAsync(
+            Guid id, ChargeLoanRequest request, CancellationToken cancellationToken = default)
+        {
+            Borrowing? borrowing = null;
+            PenaltyFee? fee = null;
+            var now = DateTime.UtcNow;
+
+            // Serializable, like ApproveReturnAsync: the penalty monitor writes the same loan.
+            await unitOfWork.ExecuteSerializableAsync(async token =>
+            {
+                borrowing = await FindForUpdateAsync(id, token);
+                if (borrowing is null)
+                {
+                    return;
+                }
+
+                borrowing.CloseForReimbursement(now, settings.PenaltyPerDay);
+                (await ReservationOfAsync(id, token))?.MarkForReimbursement();
+
+                fee = new PenaltyFee
+                {
+                    UserId = borrowing.UserId,
+                    BookId = borrowing.BookId,
+                    BorrowingId = borrowing.Id,
+                    PenaltyAmount = request.Amount + borrowing.PenaltyAmount,
+                    DateIssuedUtc = now,
+                    Remarks = string.IsNullOrWhiteSpace(request.Remarks) ? null : request.Remarks.Trim()
+                };
+                await unitOfWork.Repository<PenaltyFee>().AddAsync(fee, token);
+                await unitOfWork.SaveChangesAsync(token);
+            }, cancellationToken);
+
+            if (borrowing is null)
+            {
+                return null;
+            }
+
+            await audit.WriteAsync(
+                AuditActions.PenaltyFeeIssued,
+                target: $"{borrowing.Book.Title}: {borrowing.User.UserName}",
+                details: $"{borrowing.Book.Status}, fee {fee!.PenaltyAmount:0.00}",
                 cancellationToken: cancellationToken);
 
             return BorrowingMapper.ToDto(borrowing, now, settings.PenaltyPerDay);

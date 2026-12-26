@@ -100,7 +100,7 @@ namespace LibraryManagementSystem.Server.Services.Roles
 
                 if (toRemove.Contains(AppRoles.Administrator, StringComparer.OrdinalIgnoreCase))
                 {
-                    await EnsureAnotherAdministratorExistsAsync();
+                    await EnsureAnotherAdministratorExistsAsync(user);
                 }
 
                 if (toRemove.Count > 0)
@@ -130,7 +130,7 @@ namespace LibraryManagementSystem.Server.Services.Roles
 
                 if (string.Equals(roleName, AppRoles.Administrator, StringComparison.OrdinalIgnoreCase))
                 {
-                    await EnsureAnotherAdministratorExistsAsync();
+                    await EnsureAnotherAdministratorExistsAsync(user);
                 }
 
                 IdentityException.ThrowIfFailed(await userManager.RemoveFromRoleAsync(user, roleName));
@@ -139,10 +139,22 @@ namespace LibraryManagementSystem.Server.Services.Roles
             return await GetUserRolesAsync(userId, cancellationToken);
         }
 
-        // Called only when a user who currently holds the role is about to lose it.
-        private async Task EnsureAnotherAdministratorExistsAsync()
+        public async Task EnsureCanDeactivateAsync(string userId, CancellationToken cancellationToken = default)
         {
-            if ((await userManager.GetUsersInRoleAsync(AppRoles.Administrator)).Count <= 1)
+            var user = await userManager.FindByIdAsync(userId);
+            if (user is { IsActive: true } && await userManager.IsInRoleAsync(user, AppRoles.Administrator))
+            {
+                await EnsureAnotherAdministratorExistsAsync(user);
+            }
+        }
+
+        // Called only when an administrator is about to lose the role or be deactivated. A deactivated administrator
+        // cannot sign in, so they do not count as another one.
+        private async Task EnsureAnotherAdministratorExistsAsync(ApplicationUser leaving)
+        {
+            var administrators = await userManager.GetUsersInRoleAsync(AppRoles.Administrator);
+            var others = administrators.Where(a => a.Id != leaving.Id).ToList();
+            if (others.Count == 0 || (leaving.IsActive && !others.Any(a => a.IsActive)))
             {
                 throw new InvalidOperationException(
                     $"At least one user must keep the {AppRoles.Administrator} role; assign it to someone else first.");

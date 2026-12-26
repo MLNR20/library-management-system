@@ -5,7 +5,14 @@ import { getAccessToken } from '../lib/authStorage.ts';
 
 // Mirrors Dtos/Borrowings and Hubs/BorrowingHub in LibraryManagementSystem.Server.
 
+/** Numeric values match the server's BorrowingStatus enum. */
+export const BorrowingStatus = {
+    ForReimbursement: 5,
+} as const;
+
 export interface Borrowing {
+    /** ForReimbursement means the loan was closed with a penalty fee. */
+    status: number;
     id: string;
     bookId: string;
     bookTitle: string;
