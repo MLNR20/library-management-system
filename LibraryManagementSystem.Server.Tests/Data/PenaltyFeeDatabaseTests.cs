@@ -3,6 +3,7 @@ using LibraryManagementSystem.Server.Dtos.BookReservations;
 using LibraryManagementSystem.Server.Dtos.Borrowings;
 using LibraryManagementSystem.Server.Dtos.Penalties;
 using LibraryManagementSystem.Server.Models;
+using LibraryManagementSystem.Server.Services.Audit;
 using LibraryManagementSystem.Server.Services.BookReservations;
 using LibraryManagementSystem.Server.Services.Books;
 using LibraryManagementSystem.Server.Services.Borrowings;
@@ -112,6 +113,36 @@ namespace LibraryManagementSystem.Server.Tests.Data
             var fee = await db.PenaltyFees.SingleAsync();
             Assert.Equal((25m, PenaltyFeeStatus.Unpaid, "Water damage"), (fee.PenaltyAmount, fee.Status, fee.Remarks));
             Assert.Equal(student, fee.UserId);
+        }
+
+        [PostgresFact]
+        public async Task A_lost_book_that_comes_back_is_returned_with_the_late_penalty_and_no_fee()
+        {
+            var student = await UserAsync("first", AppRoles.Student);
+            var book = await BookAsync();
+            var (loan, reservation) = await OverdueLoanAsync(student, book, daysLate: 3);
+            await SetStatusAsync(book, BookStatus.Lost);
+
+            var closed = await UsingAsync(s => Loans(s).ReturnFoundAsync(loan, "libby"));
+
+            Assert.Equal(BorrowingStatus.Returned, closed!.Status);
+            Assert.Equal(3m, closed.PenaltyAmount);
+            await using var db = NewContext();
+            Assert.Equal(BookStatus.Available, (await db.Books.SingleAsync()).Status);
+            Assert.Equal(BookReservationStatus.Returned, (await db.BookReservations.SingleAsync(r => r.Id == reservation)).Status);
+            Assert.Empty(await db.PenaltyFees.ToListAsync());
+            Assert.Contains(AuditActions.BookFound, audit.Actions);
+            await UsingAsync(s => Reservations(s).ReserveAsync(student, new BookReservationRequest(book)));
+            await Assert.ThrowsAsync<BorrowingException>(() => UsingAsync(s => Loans(s).ReturnFoundAsync(loan, "libby")));
+        }
+
+        [PostgresFact]
+        public async Task A_book_that_is_not_lost_or_damaged_cannot_be_marked_as_found()
+        {
+            var student = await UserAsync("first", AppRoles.Student);
+            var (loan, _) = await OverdueLoanAsync(student, await BookAsync(), daysLate: 1);
+
+            await Assert.ThrowsAsync<BorrowingException>(() => UsingAsync(s => Loans(s).ReturnFoundAsync(loan, "libby")));
         }
 
         [PostgresFact]

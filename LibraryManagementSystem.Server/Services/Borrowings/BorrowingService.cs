@@ -100,7 +100,21 @@ namespace LibraryManagementSystem.Server.Services.Borrowings
             return BorrowingMapper.ToDto(borrowing, now, settings.PenaltyPerDay);
         }
 
-        public async Task<BorrowingDto?> ApproveReturnAsync(Guid id, string approverName, CancellationToken cancellationToken = default)
+        public Task<BorrowingDto?> ApproveReturnAsync(Guid id, string approverName, CancellationToken cancellationToken = default) =>
+            CloseAsReturnedAsync(
+                id, approverName, AuditActions.BookReturned,
+                (borrowing, now) => borrowing.Return(borrowing.ReturnRequestedAtUtc ?? now, settings.PenaltyPerDay),
+                cancellationToken);
+
+        public Task<BorrowingDto?> ReturnFoundAsync(Guid id, string approverName, CancellationToken cancellationToken = default) =>
+            CloseAsReturnedAsync(
+                id, approverName, AuditActions.BookFound,
+                (borrowing, now) => borrowing.ReturnFound(now, settings.PenaltyPerDay),
+                cancellationToken);
+
+        private async Task<BorrowingDto?> CloseAsReturnedAsync(
+            Guid id, string approverName, string auditAction, Action<Borrowing, DateTime> close,
+            CancellationToken cancellationToken)
         {
             Borrowing? borrowing = null;
             var now = DateTime.UtcNow;
@@ -115,7 +129,7 @@ namespace LibraryManagementSystem.Server.Services.Borrowings
                     return;
                 }
 
-                borrowing.Return(borrowing.ReturnRequestedAtUtc ?? now, settings.PenaltyPerDay);
+                close(borrowing, now);
                 (await ReservationOfAsync(id, token))?.MarkReturned(approverName, now);
                 await unitOfWork.SaveChangesAsync(token);
             }, cancellationToken);
@@ -126,7 +140,7 @@ namespace LibraryManagementSystem.Server.Services.Borrowings
             }
 
             await audit.WriteAsync(
-                AuditActions.BookReturned,
+                auditAction,
                 target: $"{borrowing.Book.Title}: {borrowing.User.UserName}",
                 details: borrowing.PenaltyAmount > 0 ? $"Penalty {borrowing.PenaltyAmount:0.00}" : null,
                 cancellationToken: cancellationToken);

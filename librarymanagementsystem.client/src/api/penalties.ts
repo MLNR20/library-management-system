@@ -48,6 +48,10 @@ export const useChargeLoan = () =>
         api.post(`/borrowings/${borrowingId}/charge`, body),
     );
 
+/** A book marked lost or damaged came back in good condition: closes the loan with no fee. Staff only. */
+export const useReturnFound = () =>
+    usePenaltyMutation(async (borrowingId: string) => api.post(`/borrowings/${borrowingId}/found`));
+
 /** Someone a fee can be entered against. */
 export interface FeeBorrower {
     id: string;

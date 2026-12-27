@@ -86,6 +86,12 @@ namespace LibraryManagementSystem.Server.Controllers
         public Task<ActionResult<BorrowingDto>> ApproveReturn(Guid id, CancellationToken cancellationToken) =>
             RunAsync(() => borrowings.ApproveReturnAsync(id, CurrentUserName(), cancellationToken));
 
+        // A book marked lost or damaged came back in good condition: closes the loan as a return, with no fee.
+        [HttpPost("{id:guid}/found")]
+        [Authorize(Roles = AppRoles.Staff)]
+        public Task<ActionResult<BorrowingDto>> ReturnFound(Guid id, CancellationToken cancellationToken) =>
+            RunAsync(() => borrowings.ReturnFoundAsync(id, CurrentUserName(), cancellationToken));
+
         // The book was lost or damaged while on loan: closes the loan and issues a penalty fee to the borrower.
         [HttpPost("{id:guid}/charge")]
         [Authorize(Roles = AppRoles.Staff)]

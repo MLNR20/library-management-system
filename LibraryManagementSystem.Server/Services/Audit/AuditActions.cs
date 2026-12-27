@@ -23,6 +23,7 @@ namespace LibraryManagementSystem.Server.Services.Audit
 
         public const string BookBorrowed = "Borrowing.Borrowed";
         public const string BookReturned = "Borrowing.Returned";
+        public const string BookFound = "Borrowing.FoundAndReturned";
         public const string BookReturnRequested = "Borrowing.ReturnRequested";
 
         public const string BookReserved = "BookReservation.Reserved";

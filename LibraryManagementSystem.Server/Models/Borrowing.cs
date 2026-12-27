@@ -162,6 +162,24 @@ namespace LibraryManagementSystem.Server.Models
             ClosedForReimbursement = true;
         }
 
+        // A book marked lost or damaged came back in good condition: an ordinary return, which also makes the book
+        // available again. The late penalty is kept; nothing is charged for the book itself. Book must be loaded.
+        public void ReturnFound(DateTime nowUtc, decimal penaltyPerDay)
+        {
+            if (IsReturned)
+            {
+                throw new BorrowingException("This loan has already been closed.");
+            }
+
+            if (Book.Status is not (BookStatus.Lost or BookStatus.Damaged))
+            {
+                throw new BorrowingException($"'{Book.Title}' is not marked lost or damaged; approve its return instead.");
+            }
+
+            Return(ReturnRequestedAtUtc ?? nowUtc, penaltyPerDay);
+            Book.TransitionTo(BookStatus.Available);
+        }
+
         // Whole days past the due date, counting a started day as a full one; zero when on time.
         // A returned loan is measured to the return time, an open one to asOfUtc.
         public int OverdueDays(DateTime asOfUtc)
