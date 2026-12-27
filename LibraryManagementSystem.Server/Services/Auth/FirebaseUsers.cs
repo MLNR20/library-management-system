@@ -30,6 +30,23 @@ namespace LibraryManagementSystem.Server.Services.Auth
 
         public bool IsConfigured => _auth is not null;
 
+        public async Task<bool> IsActiveAsync(string email, CancellationToken cancellationToken = default)
+        {
+            if (_auth is null)
+            {
+                return false;
+            }
+
+            try
+            {
+                return !(await _auth.Value.GetUserByEmailAsync(email, cancellationToken)).Disabled;
+            }
+            catch (FirebaseAuthException ex) when (ex.AuthErrorCode == AuthErrorCode.UserNotFound)
+            {
+                return false;
+            }
+        }
+
         public async Task<int> DeleteAsync(string? email, IReadOnlyCollection<UserLoginInfo> logins, CancellationToken cancellationToken = default)
         {
             if (_auth is null)

@@ -260,6 +260,7 @@ try
     builder.Services.AddSingleton<IHubConnections, HubConnections>();
     builder.Services.AddScoped<IBorrowingService, BorrowingService>();
     builder.Services.AddScoped<IPenaltyFeeService, PenaltyFeeService>();
+    builder.Services.AddScoped<IRegistrationEmailCheck, RegistrationEmailCheck>();
     builder.Services.AddScoped<ILoanInsightsService, LoanInsightsService>();
     builder.Services.AddScoped<IDashboardService, DashboardService>();
     builder.Services.AddScoped<IBookReservationService, BookReservationService>();

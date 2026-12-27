@@ -267,7 +267,8 @@ function FieldControl<TValues extends FieldValues>({
                                 aria-labelledby={`${id}-label`}
                             >
                                 {field.options.length === 0 && <span className="opacity-60">Nothing to choose from yet.</span>}
-                                {field.options.map(option => (
+                                {/* A disabled option shows only while ticked, so it can be removed but not added. */}
+                                {field.options.filter(option => !option.disabled || selected.includes(option.value)).map(option => (
                                     <label key={option.value} className="flex cursor-pointer items-center gap-2">
                                         <input
                                             type="checkbox"

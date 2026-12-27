@@ -78,6 +78,12 @@ namespace LibraryManagementSystem.Server.Services.Sections
                 throw new InvalidOperationException("A reading room with reservations cannot be deleted. Its reservations are kept as history.");
             }
 
+            // The database would only unassign the tables, leaving them in no room without anyone being told.
+            if (await unitOfWork.Repository<StudyTable>().AnyAsync(t => t.SectionId == id, cancellationToken))
+            {
+                throw new InvalidOperationException("This reading room has tables, so it cannot be deleted. Move or delete the tables first.");
+            }
+
             unitOfWork.Sections.Remove(section);
             await unitOfWork.SaveChangesAsync(cancellationToken);
 

@@ -54,8 +54,16 @@ namespace LibraryManagementSystem.Server.Services.Authors
                 return false;
             }
 
-            // The AuthorBook join rows are removed by the database cascade; the books themselves stay.
-            unitOfWork.Authors.Remove(author);
+            // Removing one that books use would silently take it off all of them, so that one is archived instead.
+            if (await unitOfWork.Books.AnyAsync(b => b.Authors.Any(x => x.Id == id), cancellationToken))
+            {
+                author.IsArchived = true;
+            }
+            else
+            {
+                unitOfWork.Authors.Remove(author);
+            }
+
             await unitOfWork.SaveChangesAsync(cancellationToken);
 
             return true;

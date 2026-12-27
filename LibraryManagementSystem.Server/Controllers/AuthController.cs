@@ -34,8 +34,15 @@ namespace LibraryManagementSystem.Server.Controllers
         [HttpPost("register")]
         [ProducesResponseType<AuthResponse>(StatusCodes.Status201Created)]
         [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
-        public async Task<IActionResult> Register(RegisterRequest request)
+        public async Task<IActionResult> Register(RegisterRequest request, [FromServices] IRegistrationEmailCheck emails)
         {
+            if (await emails.ProblemAsync(request.Email) is { } taken)
+            {
+                ModelState.AddModelError("DuplicateEmail", taken);
+
+                return ValidationProblem(ModelState);
+            }
+
             var user = AuthMapper.ToUser(request);
             // Every new account starts with a one-month subscription, saved in the same step as the account.
             user.StartSubscription(DateTime.UtcNow);

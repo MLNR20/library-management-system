@@ -92,6 +92,7 @@ namespace LibraryManagementSystem.Server.Services.Penalties
                 return null;
             }
 
+            fee.EnsureNotCleared();
             fee.PenaltyAmount = request.Amount;
             fee.Remarks = Trimmed(request.Remarks);
             await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -114,6 +115,7 @@ namespace LibraryManagementSystem.Server.Services.Penalties
             // Removed by a second, bare read, so the related user and book are not attached to the context with it.
             var tracked = await unitOfWork.Repository<PenaltyFee>().Query(asNoTracking: false)
                 .FirstAsync(f => f.Id == id, cancellationToken);
+            tracked.EnsureNotCleared();
             unitOfWork.Repository<PenaltyFee>().Remove(tracked);
             await unitOfWork.SaveChangesAsync(cancellationToken);
             await AuditAsync(AuditActions.PenaltyFeeDeleted, fee, cancellationToken);

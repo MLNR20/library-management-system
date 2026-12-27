@@ -6,6 +6,7 @@ using LibraryManagementSystem.Server.Dtos.BookReservations;
 using LibraryManagementSystem.Server.Dtos.Reservations;
 using LibraryManagementSystem.Server.Models;
 using LibraryManagementSystem.Server.Services.Auth;
+using LibraryManagementSystem.Server.Services.Auth.Interfaces;
 using LibraryManagementSystem.Server.Services.BookReservations;
 using LibraryManagementSystem.Server.Services.Notifications;
 using LibraryManagementSystem.Server.Services.Reservations;
@@ -71,6 +72,12 @@ namespace LibraryManagementSystem.Server.Tests.Data
             Assert.Empty(await check.Subscriptions.ToListAsync());
         }
 
+        private sealed class NoObjection : IRegistrationEmailCheck
+        {
+            public Task<string?> ProblemAsync(string email, CancellationToken cancellationToken = default) =>
+                Task.FromResult<string?>(null);
+        }
+
         // ---- Created at sign-up ----
 
         [PostgresFact]
@@ -81,7 +88,7 @@ namespace LibraryManagementSystem.Server.Tests.Data
             var controller = AuthControllerFor(scope.ServiceProvider);
 
             var response = await controller.Register(
-                new RegisterRequest("ada", "Ada", "Lovelace", "ada@example.test", "Passw0rd!x", "Passw0rd!x"));
+                new RegisterRequest("ada", "Ada", "Lovelace", "ada@example.test", "Passw0rd!x", "Passw0rd!x"), new NoObjection());
 
             Assert.Equal(StatusCodes.Status201Created, Assert.IsType<ObjectResult>(response).StatusCode);
             await using var db = NewContext();
@@ -99,7 +106,7 @@ namespace LibraryManagementSystem.Server.Tests.Data
             var controller = AuthControllerFor(scope.ServiceProvider);
 
             // Too short for the password rules.
-            var response = await controller.Register(new RegisterRequest("ada", "Ada", "Lovelace", "ada@example.test", "x", "x"));
+            var response = await controller.Register(new RegisterRequest("ada", "Ada", "Lovelace", "ada@example.test", "x", "x"), new NoObjection());
 
             Assert.IsAssignableFrom<ObjectResult>(response);
             await using var db = NewContext();

@@ -95,3 +95,28 @@ test("the reader's fee table lists the fee and offers no actions", async () => {
     for (const text of ['Dune', '25.00', 'Unpaid', 'Water damage', 'Cleared date']) assert.ok(html.includes(text), text);
     assert.doesNotMatch(html, />(Edit|Delete|Resolve|Clear)<|aria-label="(Edit|Delete|Resolve)/);
 });
+
+test('a deleted author stays tickable off a book that has it, and is not offered otherwise', async () => {
+    const { FormBuilder } = await load('/src/components/form/FormBuilder.tsx');
+    const { z } = await load('zod');
+    const render = selected =>
+        renderToStaticMarkup(
+            createElement(FormBuilder, {
+                schema: z.object({ authorIds: z.array(z.string()) }),
+                fields: [
+                    {
+                        name: 'authorIds',
+                        label: 'Authors',
+                        type: 'checkboxGroup',
+                        options: [{ value: 'a', label: 'Kept (deleted)', disabled: true }, { value: 'b', label: 'Listed' }],
+                    },
+                ],
+                defaultValues: { authorIds: selected },
+                onSubmit() {},
+            }),
+        );
+
+    assert.match(render(['a']), /Kept \(deleted\)/);
+    assert.doesNotMatch(render([]), /Kept \(deleted\)/);
+    assert.match(render([]), /Listed/);
+});

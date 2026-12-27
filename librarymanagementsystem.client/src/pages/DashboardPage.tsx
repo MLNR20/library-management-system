@@ -147,7 +147,7 @@ function countBy<T>(items: T[], key: (item: T) => string): { name: string; count
 
 export function DashboardPage() {
     const books = bookHooks.useList().data;
-    const authors = authorHooks.useList().data;
+    const authors = authorHooks.useList().data?.filter(author => !author.isArchived);
     const genres = genreHooks.useList().data;
     const waiting = useAttentionCount();
     const [genreDays, setGenreDays] = useState<number>();

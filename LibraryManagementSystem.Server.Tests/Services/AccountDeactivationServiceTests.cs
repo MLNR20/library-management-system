@@ -24,6 +24,8 @@ namespace LibraryManagementSystem.Server.Tests.Services
 
             public List<(string? Email, IReadOnlyCollection<UserLoginInfo> Logins)> Calls { get; } = [];
 
+            public Task<bool> IsActiveAsync(string email, CancellationToken cancellationToken = default) => Task.FromResult(false);
+
             public Task<int> DeleteAsync(string? email, IReadOnlyCollection<UserLoginInfo> logins, CancellationToken cancellationToken = default)
             {
                 Calls.Add((email, logins));

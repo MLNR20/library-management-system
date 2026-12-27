@@ -51,15 +51,31 @@ namespace LibraryManagementSystem.Server.Controllers
         public async Task<ActionResult<PenaltyFeeDto>> Update(
             Guid id, UpdatePenaltyFeeRequest request, CancellationToken cancellationToken)
         {
-            var fee = await fees.UpdateAsync(id, request, cancellationToken);
+            try
+            {
+                var fee = await fees.UpdateAsync(id, request, cancellationToken);
 
-            return fee is null ? NotFound() : Ok(fee);
+                return fee is null ? NotFound() : Ok(fee);
+            }
+            catch (BorrowingException ex)
+            {
+                return Problem(statusCode: StatusCodes.Status409Conflict, detail: ex.Message);
+            }
         }
 
         [HttpDelete("{id:guid}")]
         [Authorize(Roles = AppRoles.Staff)]
-        public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken) =>
-            await fees.DeleteAsync(id, cancellationToken) ? NoContent() : NotFound();
+        public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return await fees.DeleteAsync(id, cancellationToken) ? NoContent() : NotFound();
+            }
+            catch (BorrowingException ex)
+            {
+                return Problem(statusCode: StatusCodes.Status409Conflict, detail: ex.Message);
+            }
+        }
 
         [HttpPost("{id:guid}/resolve")]
         [Authorize(Roles = AppRoles.Staff)]

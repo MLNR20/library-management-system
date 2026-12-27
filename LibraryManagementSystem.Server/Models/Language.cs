@@ -14,6 +14,9 @@ namespace LibraryManagementSystem.Server.Models
         [StringLength(5)]
         public string? Code { get; set; }
 
+        // Deleted while books still used it: kept so those books still show it, but no longer listed or added to books.
+        public bool IsArchived { get; set; }
+
         public ICollection<Book> Books { get; set; } = [];
     }
 }

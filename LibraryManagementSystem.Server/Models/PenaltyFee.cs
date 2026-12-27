@@ -58,6 +58,15 @@ namespace LibraryManagementSystem.Server.Models
         public uint RowVersion { get; set; }
 
         // Blank remarks leave the ones written when the fee was issued.
+        // A cleared fee is a record of a settlement, so it can no longer be edited or deleted.
+        public void EnsureNotCleared()
+        {
+            if (Status == PenaltyFeeStatus.Cleared)
+            {
+                throw new BorrowingException("This penalty fee has been cleared and can no longer be changed.");
+            }
+        }
+
         public void Clear(string clearedById, DateTime nowUtc, string? remarks)
         {
             if (Status == PenaltyFeeStatus.Cleared)

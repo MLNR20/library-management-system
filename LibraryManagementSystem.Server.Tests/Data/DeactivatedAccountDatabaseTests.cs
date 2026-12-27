@@ -43,6 +43,8 @@ namespace LibraryManagementSystem.Server.Tests.Data
         {
             public bool IsConfigured => false;
 
+            public Task<bool> IsActiveAsync(string email, CancellationToken cancellationToken = default) => Task.FromResult(false);
+
             public Task<int> DeleteAsync(string? email, IReadOnlyCollection<UserLoginInfo> logins, CancellationToken cancellationToken = default) =>
                 Task.FromResult(0);
         }

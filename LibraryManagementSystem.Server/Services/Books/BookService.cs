@@ -141,12 +141,14 @@ namespace LibraryManagementSystem.Server.Services.Books
                 .Where(a => authorIds.Contains(a.Id))
                 .ToListAsync(cancellationToken);
             EnsureAllFound("Author", authorIds, authors.Select(a => a.Id));
+            EnsureNotNewlyArchived("Author", authors.Where(a => a.IsArchived && book.Authors.All(x => x.Id != a.Id)).Select(a => a.Name));
 
             var languageIds = request.LanguageIds.Distinct().ToList();
             var languages = await unitOfWork.Languages.Query(asNoTracking: false)
                 .Where(l => languageIds.Contains(l.Id))
                 .ToListAsync(cancellationToken);
             EnsureAllFound("Language", languageIds, languages.Select(l => l.Id));
+            EnsureNotNewlyArchived("Language", languages.Where(l => l.IsArchived && book.Languages.All(x => x.Id != l.Id)).Select(l => l.Name));
 
             var rowIds = request.RowIds.Distinct().ToList();
             // Shelf and Floor are loaded so the returned DTO can show the full location.
@@ -172,6 +174,15 @@ namespace LibraryManagementSystem.Server.Services.Books
             foreach (var language in languages)
             {
                 book.Languages.Add(language);
+            }
+        }
+
+        // A book that already had a deleted author or language keeps it; no other book can be given it.
+        private static void EnsureNotNewlyArchived(string kind, IEnumerable<string> names)
+        {
+            if (names.FirstOrDefault() is { } name)
+            {
+                throw new KeyNotFoundException($"{kind} '{name}' has been deleted and cannot be added to a book.");
             }
         }
 

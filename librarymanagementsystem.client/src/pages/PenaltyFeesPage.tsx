@@ -91,8 +91,11 @@ export function PenaltyFeesPage() {
                 const fee = row.original;
                 const name = `${fee.userName}'s fee for ${fee.bookTitle}`;
                 return (
-                    <div className="flex justify-end gap-1">
-                        {fee.status === PenaltyFeeStatus.Unpaid && (
+                    // A cleared fee is a record of a settlement: nothing about it can be changed.
+                    fee.status === PenaltyFeeStatus.Cleared ? (
+                        <span className="text-xs opacity-60">Cleared by {fee.clearedByName}</span>
+                    ) : (
+                        <div className="flex justify-end gap-1">
                             <button
                                 className="btn btn-ghost btn-sm btn-square text-success"
                                 aria-label={`Resolve ${name}`}
@@ -101,24 +104,24 @@ export function PenaltyFeesPage() {
                             >
                                 <CheckCircleIcon className="h-4 w-4" />
                             </button>
-                        )}
-                        <button
-                            className="btn btn-ghost btn-sm btn-square"
-                            aria-label={`Edit ${name}`}
-                            title="Edit"
-                            onClick={() => setDialog({ kind: 'edit', fee })}
-                        >
-                            <EditIcon className="h-4 w-4" />
-                        </button>
-                        <button
-                            className="btn btn-ghost btn-sm btn-square text-error"
-                            aria-label={`Delete ${name}`}
-                            title="Delete"
-                            onClick={() => setDialog({ kind: 'delete', fee })}
-                        >
-                            <TrashIcon className="h-4 w-4" />
-                        </button>
-                    </div>
+                            <button
+                                className="btn btn-ghost btn-sm btn-square"
+                                aria-label={`Edit ${name}`}
+                                title="Edit"
+                                onClick={() => setDialog({ kind: 'edit', fee })}
+                            >
+                                <EditIcon className="h-4 w-4" />
+                            </button>
+                            <button
+                                className="btn btn-ghost btn-sm btn-square text-error"
+                                aria-label={`Delete ${name}`}
+                                title="Delete"
+                                onClick={() => setDialog({ kind: 'delete', fee })}
+                            >
+                                <TrashIcon className="h-4 w-4" />
+                            </button>
+                        </div>
+                    )
                 );
             },
         });

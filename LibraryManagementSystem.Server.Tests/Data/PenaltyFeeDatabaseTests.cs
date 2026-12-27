@@ -183,6 +183,12 @@ namespace LibraryManagementSystem.Server.Tests.Data
             Assert.NotNull(await UsingAsync(s => Reservations(s).CollectAsync(hold.Id, student, isStaff: false)));
             await UsingAsync(s => Reservations(s).ReserveAsync(student, new BookReservationRequest(wanted)));
             await Assert.ThrowsAsync<BorrowingException>(() => UsingAsync(s => Fees(s).ResolveAsync(fee.Id, librarian, null)));
+            // A cleared fee is locked.
+            await Assert.ThrowsAsync<BorrowingException>(
+                () => UsingAsync(s => Fees(s).UpdateAsync(fee.Id, new UpdatePenaltyFeeRequest(1m, "changed"))));
+            await Assert.ThrowsAsync<BorrowingException>(() => UsingAsync(s => Fees(s).DeleteAsync(fee.Id)));
+            var untouched = Assert.Single(await UsingAsync(s => Fees(s).GetAsync(student, isStaff: false)));
+            Assert.Equal((fee.PenaltyAmount, "Paid at the desk"), (untouched.PenaltyAmount, untouched.Remarks));
         }
 
         [PostgresFact]

@@ -34,6 +34,8 @@ interface CrudPageProps<TDto extends { id: string }, TRequest, TSchema extends z
     itemLabel: (item: TDto) => string;
     /** Show only the items that pass, for a page that manages one kind of a shared resource. Must be stable. */
     filterItems?: (item: TDto) => boolean;
+    /** Extra sentence in the delete confirmation, for what deleting does here. */
+    deleteNote?: string;
 }
 
 type Editing<TDto> = { mode: 'create' } | { mode: 'edit'; item: TDto };
@@ -57,6 +59,7 @@ export function CrudPage<
     toRequest,
     itemLabel,
     filterItems,
+    deleteNote,
 }: CrudPageProps<TDto, TRequest, TSchema>) {
     const list = hooks.useList();
     const items = useMemo(() => (filterItems && list.data ? list.data.filter(filterItems) : list.data), [list.data, filterItems]);
@@ -184,7 +187,7 @@ export function CrudPage<
             <ConfirmDialog
                 open={deleting !== null}
                 title={`Delete ${singular}`}
-                message={`Delete "${deleting ? itemLabel(deleting) : ''}"? This cannot be undone.`}
+                message={`Delete "${deleting ? itemLabel(deleting) : ''}"? ${deleteNote ?? 'This cannot be undone.'}`}
                 isPending={remove.isPending}
                 error={remove.error ? getErrorMessage(remove.error) : undefined}
                 blocked={

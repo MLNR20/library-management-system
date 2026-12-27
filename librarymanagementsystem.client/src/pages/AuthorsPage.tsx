@@ -16,6 +16,8 @@ const fields: FormField<z.input<typeof authorSchema>>[] = [
     { name: 'name', label: 'Name', type: 'text', placeholder: 'e.g. Ursula K. Le Guin', span: 2 },
 ];
 
+const isListed = (author: Author) => !author.isArchived;
+
 export function AuthorsPage() {
     return (
         <CrudPage
@@ -30,6 +32,8 @@ export function AuthorsPage() {
             toFormValues={author => ({ name: author.name })}
             toRequest={values => ({ name: values.name })}
             itemLabel={author => author.name}
+            filterItems={isListed}
+            deleteNote="If any book uses this author, it leaves this list but those books keep showing it."
         />
     );
 }

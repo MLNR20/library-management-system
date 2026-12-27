@@ -24,6 +24,18 @@ namespace LibraryManagementSystem.Server.Services.Languages
 
         public async Task<LanguageDto> CreateAsync(LanguageRequest request, CancellationToken cancellationToken = default)
         {
+            // Names are unique, so adding an archived language again brings it back.
+            var archived = await unitOfWork.Languages.Query(asNoTracking: false)
+                .FirstOrDefaultAsync(l => l.IsArchived && l.Name == request.Name, cancellationToken);
+            if (archived is not null)
+            {
+                LanguageMapper.Apply(request, archived);
+                archived.IsArchived = false;
+                await unitOfWork.SaveChangesAsync(cancellationToken);
+
+                return LanguageMapper.ToDto(archived);
+            }
+
             var language = LanguageMapper.ToEntity(request);
 
             await unitOfWork.Languages.AddAsync(language, cancellationToken);
@@ -54,8 +66,16 @@ namespace LibraryManagementSystem.Server.Services.Languages
                 return false;
             }
 
-            // The BookLanguage join rows are removed by the database cascade; the books themselves stay.
-            unitOfWork.Languages.Remove(language);
+            // Removing one that books use would silently take it off all of them, so that one is archived instead.
+            if (await unitOfWork.Books.AnyAsync(b => b.Languages.Any(x => x.Id == id), cancellationToken))
+            {
+                language.IsArchived = true;
+            }
+            else
+            {
+                unitOfWork.Languages.Remove(language);
+            }
+
             await unitOfWork.SaveChangesAsync(cancellationToken);
 
             return true;
