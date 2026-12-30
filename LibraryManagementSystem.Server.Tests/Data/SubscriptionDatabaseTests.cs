@@ -285,6 +285,7 @@ namespace LibraryManagementSystem.Server.Tests.Data
                 new FirebaseTokenValidator(""),
                 ActivatorUtilities.CreateInstance<ExternalSignInService>(services),
                 new RecordingDeactivation(),
+                ActivatorUtilities.CreateInstance<TwoFactorService>(services),
                 services.GetRequiredService<ILogger<AuthController>>())
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal() } }

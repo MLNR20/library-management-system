@@ -1,12 +1,15 @@
 using System.Security.Claims;
 using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Auth;
+using LibraryManagementSystem.Server.Models;
+using LibraryManagementSystem.Server.Repositories;
 using LibraryManagementSystem.Server.Services.Audit;
 using LibraryManagementSystem.Server.Services.Audit.Interfaces;
 using LibraryManagementSystem.Server.Services.Auth;
 using LibraryManagementSystem.Server.Services.Auth.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace LibraryManagementSystem.Server.Controllers
 {
@@ -17,9 +20,35 @@ namespace LibraryManagementSystem.Server.Controllers
     [Route("api/v{version:apiVersion}/sessions")]
     public class SessionsController(ISessionService sessions, IAuditService audit) : ControllerBase
     {
+        private const int HistoryLength = 200;
+
+        private static readonly string[] HistoryActions =
+        [
+            AuditActions.Login, AuditActions.LoginFailed, AuditActions.Logout, AuditActions.Register,
+            AuditActions.PasswordReset, AuditActions.TwoFactorEnabled, AuditActions.TwoFactorDisabled,
+            AuditActions.RecoveryCodesReplaced, AuditActions.DeviceTrusted, AuditActions.DeviceRemoved,
+            AuditActions.SessionRevoked, AuditActions.TokenRefreshReused
+        ];
+
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<SessionDto>>> GetAll(CancellationToken cancellationToken) =>
             Ok(await sessions.GetActiveAsync(CurrentUserId(), CurrentSessionId(), cancellationToken));
+
+        // The caller's own sign-ins and refused attempts, newest first, taken from the audit log.
+        [HttpGet("history")]
+        public async Task<ActionResult<IReadOnlyList<LoginHistoryDto>>> GetHistory(
+            [FromServices] IUnitOfWork unitOfWork, CancellationToken cancellationToken)
+        {
+            var userId = CurrentUserId();
+            var entries = await unitOfWork.Repository<AuditLog>().Query()
+                .Where(l => l.UserId == userId && HistoryActions.Contains(l.Action))
+                .OrderByDescending(l => l.TimestampUtc)
+                .Take(HistoryLength)
+                .Select(l => new LoginHistoryDto(l.Id, l.TimestampUtc, l.Action, l.Success, l.Details, l.IpAddress, l.UserAgent))
+                .ToListAsync(cancellationToken);
+
+            return Ok(entries);
+        }
 
         [HttpDelete("{id:guid}")]
         public async Task<IActionResult> Revoke(Guid id, CancellationToken cancellationToken)

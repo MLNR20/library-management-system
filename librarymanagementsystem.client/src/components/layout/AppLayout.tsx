@@ -23,6 +23,7 @@ import {
     ShelfIcon,
     ShieldIcon,
     SignOutIcon,
+    UserIcon,
     UsersIcon,
     WarningIcon,
 } from '../ui/icons.tsx';
@@ -49,6 +50,7 @@ const navGroups: NavGroup[] = [
     {
         items: [
             { to: '/', label: 'Dashboard', icon: <DashboardIcon className={iconClass} />, end: true },
+            { to: '/profile', label: 'My profile', icon: <UserIcon className={iconClass} /> },
             { to: '/sessions', label: 'My sessions', icon: <ShieldIcon className={iconClass} /> },
             { to: '/due-loans', label: 'Due & overdue', icon: <WarningIcon className={iconClass} />, staffOnly: true },
             { to: '/time-cards', label: 'Time cards', icon: <ClockIcon className={iconClass} />, staffOnly: true },

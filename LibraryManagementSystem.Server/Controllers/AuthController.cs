@@ -28,6 +28,7 @@ namespace LibraryManagementSystem.Server.Controllers
         IFirebaseTokenValidator firebase,
         IExternalSignInService externalSignIn,
         IAccountDeactivationService deactivation,
+        ITwoFactorService twoFactor,
         ILogger<AuthController> logger) : ControllerBase
     {
         [AllowAnonymous]
@@ -94,6 +95,12 @@ namespace LibraryManagementSystem.Server.Controllers
                 return InvalidCredentials();
             }
 
+            if (await SecondStepAsync(user, request.Code, request.RememberDevice) is { } secondStep)
+            {
+                return secondStep;
+            }
+
+            // Only now: a right password alone must not clear the count of wrong codes.
             await userManager.ResetAccessFailedCountAsync(user);
             await audit.WriteAsync(AuditActions.Login, target: user.UserName, userId: user.Id, userName: user.UserName);
 
@@ -153,6 +160,12 @@ namespace LibraryManagementSystem.Server.Controllers
             {
                 await audit.WriteAsync(AuditActions.LoginFailed, success: false, target: user.UserName, details: $"{identity.Provider}: account unavailable", userId: user.Id, userName: user.UserName);
                 return Problem(statusCode: StatusCodes.Status401Unauthorized, title: "This account is not available.");
+            }
+
+            // Google proves who they are; an account that asks for a code still asks for it.
+            if (await SecondStepAsync(user, request.Code, request.RememberDevice) is { } secondStep)
+            {
+                return secondStep;
             }
 
             await audit.WriteAsync(
@@ -246,6 +259,56 @@ namespace LibraryManagementSystem.Server.Controllers
             }
 
             return Ok(await ToResponseAsync(user, session.Id, refreshToken));
+        }
+
+        // Two-step sign-in. Null when the sign-in may go ahead: the account does not ask for a code, this device is
+        // trusted, or the code was right. Otherwise the answer to send, which tells the client to ask for one.
+        private async Task<IActionResult?> SecondStepAsync(ApplicationUser user, string? code, bool rememberDevice)
+        {
+            if (!user.TwoFactorEnabled)
+            {
+                return null;
+            }
+
+            var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
+            if (await twoFactor.IsTrustedAsync(user, Request.Cookies[DeviceCookie.Name(user.Id)], ipAddress))
+            {
+                return null;
+            }
+
+            if (string.IsNullOrWhiteSpace(code))
+            {
+                return CodeRequired("Enter the code from your authenticator app.");
+            }
+
+            // A wrong code counts towards the lockout, like a wrong password.
+            if (!await twoFactor.VerifyCodeAsync(user, code))
+            {
+                await userManager.AccessFailedAsync(user);
+                await audit.WriteAsync(AuditActions.LoginFailed, success: false, target: user.UserName, details: "Wrong verification code", userId: user.Id, userName: user.UserName);
+
+                return CodeRequired("That code did not work.");
+            }
+
+            if (rememberDevice)
+            {
+                var token = await twoFactor.TrustDeviceAsync(user, ipAddress, Request.Headers.UserAgent.ToString());
+                DeviceCookie.Append(Response, user.Id, token);
+                await audit.WriteAsync(AuditActions.DeviceTrusted, target: user.UserName, userId: user.Id, userName: user.UserName);
+            }
+
+            return null;
+        }
+
+        private ObjectResult CodeRequired(string title)
+        {
+            var result = Problem(statusCode: StatusCodes.Status401Unauthorized, title: title);
+            if (result.Value is ProblemDetails problem)
+            {
+                problem.Extensions["twoFactorRequired"] = true;
+            }
+
+            return result;
         }
 
         // A new sign-in: opens a session for this device and returns its first tokens.

@@ -2,13 +2,15 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ADMIN_ROLE, LIBRARIAN_ROLE } from '../api/admin.ts';
-import { api, refreshSession, setSessionRefreshedHandler, setUnauthorizedHandler } from '../lib/api.ts';
+import axios from 'axios';
+import { api, getErrorMessage, refreshSession, setSessionRefreshedHandler, setUnauthorizedHandler } from '../lib/api.ts';
 import { clearSession, loadSession, saveSession } from '../lib/authStorage.ts';
 import type { AuthSession } from '../lib/authStorage.ts';
 import { getFirebaseIdToken } from '../lib/firebase.ts';
 import type { SocialProvider } from '../lib/firebase.ts';
 import { AuthContext } from './authContext.ts';
 import type { AuthContextValue, LoginRequest, RegisterRequest } from './authContext.ts';
+import { TwoFactorRequiredError } from './twoFactor.ts';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
     const queryClient = useQueryClient();
@@ -25,6 +27,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         saveSession(next);
         setSession(next);
     }, []);
+
+    // A password or Google sign-in. An account with two-step sign-in may answer that it wants a code first.
+    const signIn = useCallback(
+        (path: string, body: object): Promise<AuthSession> => {
+            const attempt = async (request: object): Promise<AuthSession> => {
+                try {
+                    const { data } = await api.post<AuthSession>(path, request);
+                    startSession(data);
+                    return data;
+                } catch (error) {
+                    if (axios.isAxiosError<{ twoFactorRequired?: boolean }>(error) && error.response?.data?.twoFactorRequired) {
+                        throw new TwoFactorRequiredError(getErrorMessage(error), (code, rememberDevice) =>
+                            attempt({ ...body, code, rememberDevice }),
+                        );
+                    }
+                    throw error;
+                }
+            };
+            return attempt(body);
+        },
+        [startSession],
+    );
 
     // The server rejected the saved token.
     useEffect(() => {
@@ -71,12 +95,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             roles: session?.roles ?? [],
             isAdmin: session?.roles?.includes(ADMIN_ROLE) ?? false,
             isStaff: session?.roles?.some(role => role === ADMIN_ROLE || role === LIBRARIAN_ROLE) ?? false,
-            login: async (request: LoginRequest) => {
-                // The response has the same shape as the saved session.
-                const { data } = await api.post<AuthSession>('/auth/login', request);
-                startSession(data);
-                return data;
-            },
+            // The response has the same shape as the saved session.
+            login: (request: LoginRequest) => signIn('/auth/login', request),
             register: async (request: RegisterRequest) => {
                 const { data } = await api.post<AuthSession>('/auth/register', request);
                 startSession(data);
@@ -86,9 +106,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 // Firebase proves who they are; the server checks that proof and answers with this app's own session.
                 const idToken = await getFirebaseIdToken(provider);
                 if (!idToken) return null;
-                const { data } = await api.post<AuthSession>('/auth/external', { idToken });
-                startSession(data);
-                return data;
+                return signIn('/auth/external', { idToken });
             },
             // Only a deliberate sign-out is recorded; expiry and rejected tokens go through endSession directly.
             logout: () => {
@@ -100,7 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 endSession();
             },
         }),
-        [session, startSession, endSession],
+        [session, startSession, signIn, endSession],
     );
 
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

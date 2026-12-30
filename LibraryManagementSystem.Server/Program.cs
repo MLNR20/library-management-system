@@ -191,6 +191,7 @@ try
 
     builder.Services.AddSingleton<ITokenService, TokenService>();
     builder.Services.AddScoped<ISessionService, SessionService>();
+    builder.Services.AddScoped<ITwoFactorService, TwoFactorService>();
 
     // Email goes out through SMTP when Email:Host is set; otherwise it is only logged.
     builder.Services.AddOptions<EmailSettings>()

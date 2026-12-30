@@ -1,10 +1,16 @@
-import { NavLink, Outlet, useNavigate } from 'react-router';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { useAuth } from '../../auth/useAuth.ts';
 import { Brand } from './Brand.tsx';
 import { NotificationBell } from './NotificationBell.tsx';
 import { ThemeToggle } from './ThemeToggle.tsx';
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) => `btn btn-sm shrink-0 ${isActive ? 'btn-primary' : 'btn-ghost'}`;
+
+const accountLinks = [
+    { to: '/student/profile', label: 'Profile' },
+    { to: '/student/login-history', label: 'Login history' },
+    { to: '/student/sessions', label: 'Signed-in devices' },
+];
 
 /** A lighter frame for readers: find a book and see where it is, without the staff menus. */
 export function StudentLayout() {
@@ -62,6 +68,14 @@ export function StudentLayout() {
                             className="dropdown-content menu z-40 mt-2 w-48 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
                         >
                             <li className="menu-title truncate">{user?.userName}</li>
+                            {/* Choosing a link drops focus, which is what closes this menu. */}
+                            {accountLinks.map(link => (
+                                <li key={link.to}>
+                                    <Link to={link.to} onClick={() => (document.activeElement as HTMLElement | null)?.blur()}>
+                                        {link.label}
+                                    </Link>
+                                </li>
+                            ))}
                             <li>
                                 <button
                                     type="button"

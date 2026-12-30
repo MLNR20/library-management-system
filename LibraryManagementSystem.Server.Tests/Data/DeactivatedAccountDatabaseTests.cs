@@ -70,6 +70,7 @@ namespace LibraryManagementSystem.Server.Tests.Data
                 new KnownIdentity(),
                 ActivatorUtilities.CreateInstance<ExternalSignInService>(services),
                 new RecordingDeactivation(),
+                ActivatorUtilities.CreateInstance<TwoFactorService>(services),
                 NullLogger<AuthController>.Instance)
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }

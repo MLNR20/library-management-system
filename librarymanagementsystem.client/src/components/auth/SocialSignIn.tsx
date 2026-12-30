@@ -2,10 +2,12 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { homePathFor } from '../../auth/homePath.ts';
+import { TwoFactorRequiredError } from '../../auth/twoFactor.ts';
 import { useAuth } from '../../auth/useAuth.ts';
 import { getErrorMessage } from '../../lib/api.ts';
 import { socialSignInConfigured } from '../../lib/firebase.ts';
 import type { SocialProvider } from '../../lib/firebase.ts';
+import { TwoFactorDialog } from './TwoFactorDialog.tsx';
 
 const providers: { id: SocialProvider; label: string; icon: ReactNode }[] = [
     {
@@ -34,6 +36,7 @@ export function SocialSignIn({ onError, redirectTo }: SocialSignInProps) {
     const { loginWithProvider } = useAuth();
     const navigate = useNavigate();
     const [busy, setBusy] = useState<SocialProvider>();
+    const [challenge, setChallenge] = useState<TwoFactorRequiredError>();
 
     async function signIn(provider: SocialProvider) {
         onError(undefined);
@@ -45,7 +48,8 @@ export function SocialSignIn({ onError, redirectTo }: SocialSignInProps) {
                 navigate(redirectTo ?? homePathFor(session.roles), { replace: true });
             }
         } catch (error) {
-            onError(getErrorMessage(error));
+            if (error instanceof TwoFactorRequiredError) setChallenge(error);
+            else onError(getErrorMessage(error));
         } finally {
             setBusy(undefined);
         }
@@ -64,6 +68,11 @@ export function SocialSignIn({ onError, redirectTo }: SocialSignInProps) {
                     </button>
                 ))}
             </div>
+            <TwoFactorDialog
+                challenge={challenge}
+                onClose={() => setChallenge(undefined)}
+                onSignedIn={session => navigate(redirectTo ?? homePathFor(session.roles), { replace: true })}
+            />
         </div>
     );
 }
