@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
     useDisableTwoFactor,
     useEnableTwoFactor,
@@ -56,7 +56,7 @@ export function TwoFactorSettings() {
     );
 }
 
-/** Off: confirm the password, add the key to an authenticator app, then type the code it shows. */
+/** Off: confirm the password, scan the key into an authenticator app, then type the code it shows. */
 function Setup({ hasPassword, onEnabled }: { hasPassword: boolean; onEnabled: (codes: string[]) => void }) {
     const start = useStartTwoFactor();
     const enable = useEnableTwoFactor();
@@ -99,7 +99,9 @@ function Setup({ hasPassword, onEnabled }: { hasPassword: boolean; onEnabled: (c
                 enable.mutate(code, { onSuccess: onEnabled });
             }}
         >
-            <p className="font-semibold">1. Add this key to your authenticator app</p>
+            <p className="font-semibold">1. Scan this with your authenticator app</p>
+            <QrCode value={start.data.authenticatorUri} />
+            <p className="text-sm opacity-70">Can't scan it? Type this key into the app instead:</p>
             <code className="select-all break-all rounded-box bg-base-200 px-3 py-2 text-base">
                 {start.data.sharedKey.match(/.{1,4}/g)?.join(' ')}
             </code>
@@ -129,6 +131,30 @@ function Setup({ hasPassword, onEnabled }: { hasPassword: boolean; onEnabled: (c
             </div>
         </form>
     );
+}
+
+/** The setup address as a QR code. It is drawn in the browser, so the key is not sent anywhere else to be drawn. */
+function QrCode({ value }: { value: string }) {
+    const [image, setImage] = useState<string>();
+
+    useEffect(() => {
+        let current = true;
+        // Loaded on demand: only people setting this up need the library.
+        import('qrcode')
+            .then(qr => qr.toDataURL(value, { width: 220, margin: 4 }))
+            .then(url => {
+                if (current) setImage(url);
+            })
+            // The key below does the same job, so a failure only leaves the picture out.
+            .catch(() => {});
+        return () => {
+            current = false;
+        };
+    }, [value]);
+
+    if (!image) return <div className="skeleton size-[220px]" aria-hidden="true" />;
+
+    return <img src={image} width={220} height={220} alt="QR code for your authenticator app" className="rounded-box" />;
 }
 
 /** Shown once, straight after the codes are made. */
