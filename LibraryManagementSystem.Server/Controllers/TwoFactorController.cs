@@ -14,7 +14,7 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace LibraryManagementSystem.Server.Controllers
 {
     // Each user turns two-step sign-in on or off for their own account only. Anything that takes a password or a code is
-    // limited like signing in, so neither can be guessed.
+    // limited like signing in, and wrong ones lock the account as they do there, so neither can be guessed.
     [ApiController]
     [Authorize]
     [ApiVersion(1.0)]
@@ -61,9 +61,11 @@ namespace LibraryManagementSystem.Server.Controllers
                 return AlreadyOn();
             }
 
-            if (await users.HasPasswordAsync(user) && !await users.CheckPasswordAsync(user, request.Password ?? string.Empty))
+            if (await users.HasPasswordAsync(user)
+                && await CountedAsync(
+                    user, () => users.CheckPasswordAsync(user, request.Password ?? string.Empty), Refused("That password is not right.")) is { } refused)
             {
-                return Refused("That password is not right.");
+                return refused;
             }
 
             IdentityException.ThrowIfFailed(await users.ResetAuthenticatorKeyAsync(user));
@@ -117,9 +119,14 @@ namespace LibraryManagementSystem.Server.Controllers
                 return Unauthorized();
             }
 
-            if (!user.TwoFactorEnabled || !await twoFactor.VerifyCodeAsync(user, request.Code))
+            if (!user.TwoFactorEnabled)
             {
                 return WrongCode();
+            }
+
+            if (await CountedAsync(user, () => twoFactor.VerifyCodeAsync(user, request.Code), WrongCode()) is { } refused)
+            {
+                return refused;
             }
 
             IdentityException.ThrowIfFailed(await users.SetTwoFactorEnabledAsync(user, false));
@@ -141,9 +148,14 @@ namespace LibraryManagementSystem.Server.Controllers
                 return Unauthorized();
             }
 
-            if (!user.TwoFactorEnabled || !await twoFactor.VerifyCodeAsync(user, request.Code))
+            if (!user.TwoFactorEnabled)
             {
                 return WrongCode();
+            }
+
+            if (await CountedAsync(user, () => twoFactor.VerifyCodeAsync(user, request.Code), WrongCode()) is { } refused)
+            {
+                return refused;
             }
 
             var codes = await users.GenerateNewTwoFactorRecoveryCodesAsync(user, RecoveryCodeCount);
@@ -172,6 +184,30 @@ namespace LibraryManagementSystem.Server.Controllers
 
             return NoContent();
         }
+
+        // Checks a password or code, counting a wrong one towards the sign-in lockout, so that a signed-in browser in the wrong
+        // hands cannot keep guessing. Null when it is right. A locked account is refused before anything is checked, and its
+        // sessions end at their next refresh (see AccountStatus).
+        private async Task<ObjectResult?> CountedAsync(ApplicationUser user, Func<Task<bool>> isRight, ObjectResult wrong)
+        {
+            if (await users.IsLockedOutAsync(user))
+            {
+                return LockedOut();
+            }
+
+            if (await isRight())
+            {
+                IdentityException.ThrowIfFailed(await users.ResetAccessFailedCountAsync(user));
+
+                return null;
+            }
+
+            await users.AccessFailedAsync(user);
+
+            return await users.IsLockedOutAsync(user) ? LockedOut() : wrong;
+        }
+
+        private ObjectResult LockedOut() => Refused("Too many wrong tries. This account is locked for a while; try again later.");
 
         private Task<ApplicationUser?> CurrentUserAsync() => users.GetUserAsync(User);
 

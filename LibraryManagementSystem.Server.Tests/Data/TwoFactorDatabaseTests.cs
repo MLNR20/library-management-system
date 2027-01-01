@@ -307,6 +307,57 @@ namespace LibraryManagementSystem.Server.Tests.Data
         }
 
         [PostgresFact]
+        public async Task Wrong_codes_on_the_profile_page_lock_the_account_too()
+        {
+            var id = await UserAsync();
+            var (key, _) = await EnableAsync(id);
+            var wrong = new TwoFactorCodeRequest("not-a-code");
+
+            await AsUserAsync(id, c => c.Disable(wrong, default));
+            await AsUserAsync(id, c => c.NewRecoveryCodes(wrong));
+            await AsUserAsync(id, c => c.Disable(wrong, default));
+
+            // Now even the right code is refused, here and at sign-in.
+            var right = new TwoFactorCodeRequest(CodeFor(key));
+            Assert.Equal(StatusCodes.Status400BadRequest, StatusOf(await AsUserAsync(id, c => c.Disable(right, default))));
+            Assert.Equal(StatusCodes.Status400BadRequest, StatusOf((await AsUserAsync(id, c => c.NewRecoveryCodes(right))).Result!));
+            var signIn = await PasswordAsync(CodeFor(key));
+            Assert.Equal(StatusCodes.Status401Unauthorized, StatusOf(signIn.Result));
+            Assert.False(AsksForCode(signIn.Result));
+        }
+
+        [PostgresFact]
+        public async Task Wrong_passwords_during_setup_lock_the_account_too()
+        {
+            var id = await UserAsync();
+
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                await AsUserAsync(id, c => c.Setup(new TwoFactorSetupRequest("not-the-password")));
+            }
+
+            var right = await AsUserAsync(id, c => c.Setup(new TwoFactorSetupRequest(Password)));
+            Assert.Equal(StatusCodes.Status400BadRequest, StatusOf(right.Result!));
+            Assert.Equal(StatusCodes.Status401Unauthorized, StatusOf((await PasswordAsync()).Result));
+        }
+
+        [PostgresFact]
+        public async Task A_right_code_on_the_profile_page_clears_the_count()
+        {
+            var id = await UserAsync();
+            var (key, _) = await EnableAsync(id);
+            var wrong = new TwoFactorCodeRequest("not-a-code");
+
+            for (var round = 0; round < 2; round++)
+            {
+                await AsUserAsync(id, c => c.NewRecoveryCodes(wrong));
+                await AsUserAsync(id, c => c.NewRecoveryCodes(wrong));
+                var codes = await AsUserAsync(id, c => c.NewRecoveryCodes(new TwoFactorCodeRequest(CodeFor(key))));
+                Assert.IsType<OkObjectResult>(codes.Result);
+            }
+        }
+
+        [PostgresFact]
         public async Task Google_sign_in_asks_for_the_code_too()
         {
             var first = await SignInAsync(c => c.External(new ExternalSignInRequest("token"), default));

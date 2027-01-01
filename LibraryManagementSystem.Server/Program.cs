@@ -7,6 +7,7 @@ using LibraryManagementSystem.Server.Health;
 using LibraryManagementSystem.Server.Hubs;
 using LibraryManagementSystem.Server.Logging;
 using LibraryManagementSystem.Server.Repositories;
+using LibraryManagementSystem.Server.Security;
 using LibraryManagementSystem.Server.Services.Announcements;
 using LibraryManagementSystem.Server.Services.Announcements.Interfaces;
 using LibraryManagementSystem.Server.Services.Audit;
@@ -331,6 +332,9 @@ try
     // FluentValidation: registers every public AbstractValidator<T> in this assembly.
     builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 
+    // Tells browsers to use HTTPS only for this address, for a year (see UseHsts below).
+    builder.Services.AddHsts(options => options.MaxAge = TimeSpan.FromDays(365));
+
     var app = builder.Build();
 
     // Needs the latest migration applied (dotnet ef database update).
@@ -353,6 +357,13 @@ try
                 context.Connection.RemoteIpAddress, context.Request.Headers["X-Forwarded-For"].ToString());
             return next(context);
         });
+    }
+
+    // Before anything that answers, so that pages, files, API answers and errors all carry them.
+    app.UseSecurityHeaders();
+    if (!app.Environment.IsDevelopment())
+    {
+        app.UseHsts();
     }
 
     app.UseMiddleware<RequestIdMiddleware>();
