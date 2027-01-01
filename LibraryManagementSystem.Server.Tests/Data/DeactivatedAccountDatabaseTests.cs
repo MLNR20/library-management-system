@@ -60,8 +60,14 @@ namespace LibraryManagementSystem.Server.Tests.Data
         private static SessionService Sessions(IServiceProvider services) =>
             ActivatorUtilities.CreateInstance<SessionService>(services, Jwt);
 
-        private Task<IActionResult> AuthAsync(Func<AuthController, Task<IActionResult>> call) => UsingAsync(async services =>
+        private Task<IActionResult> AuthAsync(Func<AuthController, Task<IActionResult>> call, string? refreshToken = null) => UsingAsync(async services =>
         {
+            var http = new DefaultHttpContext();
+            if (refreshToken is not null)
+            {
+                http.Request.Headers.Cookie = $"{SessionCookies.Refresh}={refreshToken}";
+            }
+
             var controller = new AuthController(
                 services.GetRequiredService<UserManager<ApplicationUser>>(),
                 new TokenService(Jwt),
@@ -73,7 +79,7 @@ namespace LibraryManagementSystem.Server.Tests.Data
                 ActivatorUtilities.CreateInstance<TwoFactorService>(services),
                 NullLogger<AuthController>.Instance)
             {
-                ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+                ControllerContext = new ControllerContext { HttpContext = http }
             };
 
             return await call(controller);
@@ -155,7 +161,7 @@ namespace LibraryManagementSystem.Server.Tests.Data
             });
 
             Assert.False(await UsingAsync(s => Sessions(s).IsActiveAsync(issued.Session.Id)));
-            var refreshed = await AuthAsync(c => c.Refresh(new RefreshRequest(issued.RefreshToken)));
+            var refreshed = await AuthAsync(c => c.Refresh(), issued.RefreshToken);
 
             Assert.Equal(StatusCodes.Status401Unauthorized, StatusOf(refreshed));
         }
@@ -175,7 +181,7 @@ namespace LibraryManagementSystem.Server.Tests.Data
             foreach (var session in new[] { laptop, phone })
             {
                 Assert.False(await UsingAsync(s => Sessions(s).IsActiveAsync(session.Session.Id)));
-                var refreshed = await AuthAsync(c => c.Refresh(new RefreshRequest(session.RefreshToken)));
+                var refreshed = await AuthAsync(c => c.Refresh(), session.RefreshToken);
                 Assert.Equal(StatusCodes.Status401Unauthorized, StatusOf(refreshed));
             }
 

@@ -111,9 +111,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             // Only a deliberate sign-out is recorded; expiry and rejected tokens go through endSession directly.
             logout: () => {
                 if (session) {
-                    // The refresh token is the proof, so this works even when the access token has expired. Ending the
-                    // session on the server is best effort; signing out here must not depend on it.
-                    api.post('/auth/logout', { refreshToken: session.refreshToken }).catch(() => {});
+                    // The refresh cookie is the proof, so this works even when the access token has expired, and the
+                    // answer removes both cookies. Signing out here must not depend on the server answering.
+                    api.post('/auth/logout').catch(() => {});
                 }
                 endSession();
             },

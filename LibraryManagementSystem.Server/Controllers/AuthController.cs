@@ -210,34 +210,37 @@ namespace LibraryManagementSystem.Server.Controllers
             return Ok(new CurrentUserResponse(AuthMapper.ToDto(user), roles));
         }
 
-        // Ends the session the refresh token belongs to, so neither it nor that session's access token works again.
-        // Open to callers whose access token has already expired: the refresh token is the proof. Always 204, so the
-        // response says nothing about whether the token was real.
+        // Ends the session the refresh token belongs to, so neither it nor that session's access token works again, and
+        // removes both cookies. Open to callers whose access token has already expired: the refresh cookie is the proof.
+        // Always 204, so the response says nothing about whether the token was real.
         [AllowAnonymous]
         [DisableRateLimiting]
         [HttpPost("logout")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
-        public async Task<IActionResult> Logout(RefreshRequest request)
+        public async Task<IActionResult> Logout()
         {
-            var ended = await sessions.RevokeByRefreshTokenAsync(request.RefreshToken, "Signed out");
+            var ended = await sessions.RevokeByRefreshTokenAsync(RefreshCookie(), "Signed out");
             if (ended is not null)
             {
                 var user = await userManager.FindByIdAsync(ended.UserId);
                 await audit.WriteAsync(AuditActions.Logout, target: user?.UserName, userId: ended.UserId, userName: user?.UserName);
             }
 
+            SessionCookies.Clear(Response);
+
             return NoContent();
         }
 
-        // Trades a refresh token for a new access token and a new refresh token (the old one stops working).
-        // Showing an old, replaced token again revokes the whole session.
+        // Trades the refresh cookie for a new access token and a new refresh token (the old one stops working). Showing an
+        // old, replaced token again revokes the whole session. A refusal leaves the cookies alone: when two tabs refresh at
+        // once, the one refused must not remove what the other has just been given.
         [AllowAnonymous]
         [HttpPost("refresh")]
         [ProducesResponseType<AuthResponse>(StatusCodes.Status200OK)]
         [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
-        public async Task<IActionResult> Refresh(RefreshRequest request)
+        public async Task<IActionResult> Refresh()
         {
-            var result = await sessions.RefreshAsync(request.RefreshToken);
+            var result = await sessions.RefreshAsync(RefreshCookie());
 
             if (result.Outcome == RefreshOutcome.Reused && result.Session is { } reused)
             {
@@ -258,7 +261,7 @@ namespace LibraryManagementSystem.Server.Controllers
                 return SessionEnded();
             }
 
-            return Ok(await ToResponseAsync(user, session.Id, refreshToken));
+            return Ok(await ToResponseAsync(user, session, refreshToken));
         }
 
         // Two-step sign-in. Null when the sign-in may go ahead: the account does not ask for a code, this device is
@@ -317,16 +320,21 @@ namespace LibraryManagementSystem.Server.Controllers
             var issued = await sessions.StartAsync(
                 user.Id, HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString());
 
-            return await ToResponseAsync(user, issued.Session.Id, issued.RefreshToken);
+            return await ToResponseAsync(user, issued.Session, issued.RefreshToken);
         }
 
-        private async Task<AuthResponse> ToResponseAsync(ApplicationUser user, Guid sessionId, string refreshToken)
+        // The tokens go out as cookies; the body says who signed in and when to refresh.
+        private async Task<AuthResponse> ToResponseAsync(ApplicationUser user, UserSession session, string refreshToken)
         {
             var roles = await userManager.GetRolesAsync(user);
-            var token = tokenService.CreateAccessToken(user, roles, sessionId);
+            var token = tokenService.CreateAccessToken(user, roles, session.Id);
+            SessionCookies.Append(Response, token.Token, token.ExpiresAtUtc, refreshToken, session.ExpiresAtUtc);
 
             return new AuthResponse(token.Token, token.ExpiresAtUtc, refreshToken, AuthMapper.ToDto(user), roles);
         }
+
+        // Empty when there is none, which the session service refuses like any other bad token.
+        private string RefreshCookie() => Request.Cookies[SessionCookies.Refresh] ?? string.Empty;
 
         private ObjectResult SessionEnded() =>
             Problem(statusCode: StatusCodes.Status401Unauthorized, title: "The session has ended. Sign in again.");

@@ -146,7 +146,8 @@ try
                 ClockSkew = TimeSpan.FromMinutes(1)
             };
 
-            // Browsers cannot set an Authorization header on a WebSocket, so SignalR sends the token as ?access_token=.
+            // The website sends its access token as a cookie, on ordinary requests and on the SignalR connection alike.
+            // Other clients may still send an Authorization header, which wins.
             options.Events = new JwtBearerEvents
             {
                 // A signed token is not enough: its session must not have been revoked (sign-out, "sign out other
@@ -168,10 +169,9 @@ try
 
                 OnMessageReceived = context =>
                 {
-                    var token = context.Request.Query["access_token"];
-                    if (!string.IsNullOrEmpty(token) && context.HttpContext.Request.Path.StartsWithSegments(BorrowingHub.Path))
+                    if (string.IsNullOrEmpty(context.Request.Headers.Authorization))
                     {
-                        context.Token = token;
+                        context.Token = context.Request.Cookies[SessionCookies.Access];
                     }
 
                     return Task.CompletedTask;

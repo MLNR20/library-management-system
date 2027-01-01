@@ -8,13 +8,13 @@ export interface AuthUser {
     email: string;
 }
 
+/**
+ * What the page knows about a sign-in. The tokens themselves are HttpOnly cookies that scripts cannot read: the browser
+ * keeps and sends them.
+ */
 export interface AuthSession {
-    /** Short-lived; sent with every request. */
-    accessToken: string;
     /** When the access token stops working. After that the refresh token gets a new one. */
     expiresAtUtc: string;
-    /** Long-lived and single-use: every refresh returns a new one. */
-    refreshToken: string;
     user: AuthUser;
     roles: string[];
 }
@@ -27,8 +27,8 @@ export function loadSession(): AuthSession | null {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return null;
         const session = JSON.parse(raw) as AuthSession;
-        // A session saved before refresh tokens existed has none; it cannot be renewed, so sign in again.
-        if (!session.accessToken || !session.refreshToken) {
+        // A session saved while the tokens were kept here: remove them from storage and sign in again.
+        if (!session.user || 'accessToken' in session || 'refreshToken' in session) {
             clearSession();
             return null;
         }
@@ -52,8 +52,4 @@ export function clearSession(): void {
     } catch {
         // Nothing to clear.
     }
-}
-
-export function getAccessToken(): string | null {
-    return loadSession()?.accessToken ?? null;
 }

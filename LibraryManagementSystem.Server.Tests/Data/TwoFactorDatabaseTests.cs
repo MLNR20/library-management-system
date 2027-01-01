@@ -117,12 +117,9 @@ namespace LibraryManagementSystem.Server.Tests.Data
                 return await call(controller);
             });
 
-        private static string? CookieFrom(HttpContext http)
-        {
-            var header = http.Response.Headers.SetCookie.ToString();
-
-            return header.Length == 0 ? null : header.Split(';')[0];
-        }
+        // The trusted device's cookie, which is not one of the two that carry the sign-in.
+        private static string? CookieFrom(HttpContext http) =>
+            http.Response.Headers.SetCookie.FirstOrDefault(c => c!.StartsWith("lms_device_", StringComparison.Ordinal))?.Split(';')[0];
 
         private static int? StatusOf(IActionResult result) => Assert.IsAssignableFrom<ObjectResult>(result).StatusCode;
 
@@ -216,7 +213,7 @@ namespace LibraryManagementSystem.Server.Tests.Data
             foreach (var device in new[] { laptop, phone })
             {
                 var session = Assert.IsType<AuthResponse>(((ObjectResult)device.Result).Value);
-                var refreshed = await SignInAsync(c => c.Refresh(new RefreshRequest(session.RefreshToken)));
+                var refreshed = await SignInAsync(c => c.Refresh(), $"{SessionCookies.Refresh}={session.RefreshToken}");
                 Assert.Equal(StatusCodes.Status200OK, StatusOf(refreshed.Result));
                 Assert.Equal(StatusCodes.Status200OK, StatusOf((await PasswordAsync(cookie: device.Cookie)).Result));
             }

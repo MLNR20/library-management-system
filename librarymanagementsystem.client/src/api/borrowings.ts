@@ -1,7 +1,6 @@
 import { HubConnectionBuilder, LogLevel, type HubConnection } from '@microsoft/signalr';
 import { useQuery } from '@tanstack/react-query';
 import { api, apiRoot } from '../lib/api.ts';
-import { getAccessToken } from '../lib/authStorage.ts';
 
 // Mirrors Dtos/Borrowings and Hubs/BorrowingHub in LibraryManagementSystem.Server.
 
@@ -49,9 +48,8 @@ export interface BorrowingHandlers {
  */
 export function createBorrowingHub({ onBorrowingChanged, onPenaltyUpdated }: BorrowingHandlers): HubConnection {
     const hub = new HubConnectionBuilder()
-        .withUrl(`${apiRoot}/hubs/borrowings`, {
-            accessTokenFactory: () => getAccessToken() ?? '',
-        })
+        // The sign-in cookie goes with the connection.
+        .withUrl(`${apiRoot}/hubs/borrowings`)
         .withAutomaticReconnect()
         .configureLogging(LogLevel.Warning)
         .build();
