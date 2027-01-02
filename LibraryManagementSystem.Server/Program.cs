@@ -151,20 +151,14 @@ try
             // Other clients may still send an Authorization header, which wins.
             options.Events = new JwtBearerEvents
             {
-                // A signed token is not enough: its session must not have been revoked (sign-out, "sign out other
-                // devices", token reuse). Tokens issued before sessions existed have no session claim and pass until they expire.
+                // The session must not have been revoked (sign-out, "sign out other devices", token reuse) and the account
+                // must still be active; roles are read afresh. See AccessTokenCheck.
                 OnTokenValidated = async context =>
                 {
-                    var claim = context.Principal?.FindFirst(SessionClaim.Name)?.Value;
-                    if (claim is null)
-                    {
-                        return;
-                    }
-
                     var sessions = context.HttpContext.RequestServices.GetRequiredService<ISessionService>();
-                    if (!Guid.TryParse(claim, out var sessionId) || !await sessions.IsActiveAsync(sessionId, context.HttpContext.RequestAborted))
+                    if (await AccessTokenCheck.ApplyAsync(context.Principal!, sessions, context.HttpContext.RequestAborted) is { } problem)
                     {
-                        context.Fail("The session has ended.");
+                        context.Fail(problem);
                     }
                 },
 
