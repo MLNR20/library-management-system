@@ -17,7 +17,6 @@ import {
     reservationActions,
     useBookReservations,
     useCancelBookReservation,
-    useCollectBook,
     useRequestBookReturn,
 } from '../api/bookReservations.ts';
 import type { BookReservation } from '../api/bookReservations.ts';
@@ -33,7 +32,6 @@ const description =
 export function StudentMyBooksPage() {
     const reservations = useBookReservations();
     const cancel = useCancelBookReservation();
-    const collect = useCollectBook();
     const requestReturn = useRequestBookReturn();
     const toast = useToast();
     const [error, setError] = useState<string>();
@@ -48,7 +46,7 @@ export function StudentMyBooksPage() {
         if (problemType(err) === problemTypes.outstandingPenaltyFees) setOwesFees(true);
         else setError(getErrorMessage(err));
     };
-    const busy = cancel.isPending || collect.isPending || requestReturn.isPending;
+    const busy = cancel.isPending || requestReturn.isPending;
 
     const items = reservations.data ?? [];
     const isOver = (r: BookReservation) =>
@@ -149,14 +147,6 @@ export function StudentMyBooksPage() {
                                                         }),
                                                     )
                                                 }
-                                                onCollect={() =>
-                                                    run(() =>
-                                                        collect.mutate(reservation.id, {
-                                                            onError,
-                                                            onSuccess: () => toast.success(`Collected: ${reservation.bookTitle} is now on loan`),
-                                                        }),
-                                                    )
-                                                }
                                                 onRequestReturn={() =>
                                                     run(() => {
                                                         if (reservation.borrowingId) {
@@ -246,11 +236,10 @@ interface CardProps {
     reservation: BookReservation;
     busy: boolean;
     onCancel: () => void;
-    onCollect: () => void;
     onRequestReturn: () => void;
 }
 
-function ReservationCard({ reservation, busy, onCancel, onCollect, onRequestReturn }: CardProps) {
+function ReservationCard({ reservation, busy, onCancel, onRequestReturn }: CardProps) {
     const { canCancel, canCollect, canRequestReturn } = reservationActions(reservation);
     const waiting = reservation.status === BookReservationStatus.ReturnRequested;
     const overdue = reservation.isOverdue && !waiting;
@@ -274,6 +263,7 @@ function ReservationCard({ reservation, busy, onCancel, onCollect, onRequestRetu
                         {overdue ? ' (overdue)' : ''}
                     </p>
                 )}
+                {canCollect && <p className="text-sm">Pick it up at the desk. A librarian records the loan.</p>}
                 {waiting && (
                     <p className="text-sm">
                         You asked to return it
@@ -282,16 +272,11 @@ function ReservationCard({ reservation, busy, onCancel, onCollect, onRequestRetu
                     </p>
                 )}
 
-                {(canCancel || canCollect || canRequestReturn) && (
+                {(canCancel || canRequestReturn) && (
                     <div className="card-actions mt-2 justify-end">
                         {canCancel && (
                             <button type="button" className="btn btn-outline btn-error btn-sm" disabled={busy} onClick={onCancel}>
                                 Cancel reservation
-                            </button>
-                        )}
-                        {canCollect && (
-                            <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={onCollect}>
-                                I have collected it
                             </button>
                         )}
                         {canRequestReturn && (

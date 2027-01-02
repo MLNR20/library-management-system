@@ -160,7 +160,7 @@ namespace LibraryManagementSystem.Server.Tests.Data
                 return await users.UpdateAsync(user);
             });
 
-            Assert.False(await UsingAsync(s => Sessions(s).IsActiveAsync(issued.Session.Id)));
+            Assert.Null(await UsingAsync(s => Sessions(s).GetLiveRolesAsync(issued.Session.Id)));
             var refreshed = await AuthAsync(c => c.Refresh(), issued.RefreshToken);
 
             Assert.Equal(StatusCodes.Status401Unauthorized, StatusOf(refreshed));
@@ -180,7 +180,7 @@ namespace LibraryManagementSystem.Server.Tests.Data
 
             foreach (var session in new[] { laptop, phone })
             {
-                Assert.False(await UsingAsync(s => Sessions(s).IsActiveAsync(session.Session.Id)));
+                Assert.Null(await UsingAsync(s => Sessions(s).GetLiveRolesAsync(session.Session.Id)));
                 var refreshed = await AuthAsync(c => c.Refresh(), session.RefreshToken);
                 Assert.Equal(StatusCodes.Status401Unauthorized, StatusOf(refreshed));
             }

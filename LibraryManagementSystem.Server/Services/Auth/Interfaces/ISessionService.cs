@@ -26,7 +26,8 @@ namespace LibraryManagementSystem.Server.Services.Auth.Interfaces
         // The user's live sessions, most recently used first.
         Task<IReadOnlyList<SessionDto>> GetActiveAsync(string userId, Guid? currentSessionId, CancellationToken cancellationToken = default);
 
-        // Whether an access token's session is still live. Used on every request, so it must stay a single cheap query.
-        Task<bool> IsActiveAsync(Guid sessionId, CancellationToken cancellationToken = default);
+        // The roles the account holds now, or null when the session is over or the account is not active. Used on every
+        // request, so it must stay a single cheap query.
+        Task<IReadOnlyList<string>?> GetLiveRolesAsync(Guid sessionId, CancellationToken cancellationToken = default);
     }
 }

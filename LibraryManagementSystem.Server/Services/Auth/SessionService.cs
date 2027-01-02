@@ -3,6 +3,7 @@ using LibraryManagementSystem.Server.Models;
 using LibraryManagementSystem.Server.Repositories;
 using LibraryManagementSystem.Server.Services.Auth.Interfaces;
 using LibraryManagementSystem.Server.Settings;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -139,13 +140,25 @@ namespace LibraryManagementSystem.Server.Services.Auth
                 .ToList();
         }
 
-        public Task<bool> IsActiveAsync(Guid sessionId, CancellationToken cancellationToken = default)
+        public async Task<IReadOnlyList<string>?> GetLiveRolesAsync(Guid sessionId, CancellationToken cancellationToken = default)
         {
             var now = DateTime.UtcNow;
+            var userRoles = unitOfWork.Repository<IdentityUserRole<string>>().Query();
+            var roles = unitOfWork.Repository<IdentityRole>().Query();
 
             // The account is checked too, so a session opened while it was being deactivated does not work either.
-            return unitOfWork.Repository<UserSession>().AnyAsync(
-                s => s.Id == sessionId && s.RevokedAtUtc == null && s.ExpiresAtUtc > now && s.User.IsActive, cancellationToken);
+            var live = await unitOfWork.Repository<UserSession>().Query()
+                .Where(s => s.Id == sessionId && s.RevokedAtUtc == null && s.ExpiresAtUtc > now && s.User.IsActive)
+                .Select(s => new
+                {
+                    Roles = userRoles
+                        .Where(held => held.UserId == s.UserId)
+                        .Join(roles, held => held.RoleId, role => role.Id, (held, role) => role.Name!)
+                        .ToList()
+                })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            return live?.Roles;
         }
     }
 }

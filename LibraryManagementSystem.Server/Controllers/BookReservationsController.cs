@@ -70,10 +70,18 @@ namespace LibraryManagementSystem.Server.Controllers
             }
         }
 
-        // The student picks the held book up; this opens the loan.
+        // The held book is picked up; this opens the loan, so a librarian or administrator records it at the desk.
         [HttpPost("{id:guid}/collect")]
         public async Task<ActionResult<BookReservationDto>> Collect(Guid id, CancellationToken cancellationToken)
         {
+            // Not [Authorize(Roles = ...)], which answers with nothing: the reader is told where to go.
+            if (!IsStaff())
+            {
+                return Problem(
+                    statusCode: StatusCodes.Status403Forbidden,
+                    detail: "A librarian records the loan when a book is picked up. Please collect it at the desk.");
+            }
+
             try
             {
                 var result = await reservations.CollectAsync(id, CurrentUserId(), IsStaff(), cancellationToken);

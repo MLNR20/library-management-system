@@ -53,14 +53,11 @@ namespace LibraryManagementSystem.Server.Controllers
         public async Task<ActionResult<DueCountsDto>> GetDueCounts(CancellationToken cancellationToken) =>
             Ok(await insights.GetDueCountsAsync(DateTime.UtcNow, cancellationToken));
 
+        // Lending is the library's to do: a librarian or administrator opens the loan for the student or visitor named.
         [HttpPost]
+        [Authorize(Roles = AppRoles.Staff)]
         public async Task<ActionResult<BorrowingDto>> Borrow(BorrowRequest request, CancellationToken cancellationToken)
         {
-            if (!IsAdministrator() && !string.IsNullOrWhiteSpace(request.UserId) && request.UserId != CurrentUserId())
-            {
-                return Forbid();
-            }
-
             try
             {
                 var borrowing = await borrowings.BorrowAsync(CurrentUserId(), request, cancellationToken);
@@ -128,9 +125,7 @@ namespace LibraryManagementSystem.Server.Controllers
             }
         }
 
-        private bool IsAdministrator() => User.IsInRole(AppRoles.Administrator);
-
-        private bool IsStaff() => IsAdministrator() || User.IsInRole(AppRoles.Librarian);
+        private bool IsStaff() => User.IsInRole(AppRoles.Administrator) || User.IsInRole(AppRoles.Librarian);
 
         private string CurrentUserName() =>
             User.FindFirstValue(ClaimTypes.Name) ?? User.FindFirstValue("unique_name") ?? CurrentUserId();
