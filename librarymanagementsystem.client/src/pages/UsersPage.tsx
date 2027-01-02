@@ -134,7 +134,7 @@ export function UsersPage() {
     return (
         <Page
             title="Users"
-            description="Everyone who can sign in, and the roles they hold. Role changes take effect the next time that person signs in."
+            description="Everyone who can sign in, and the roles they hold. Role changes apply straight away, though their menus can take a few minutes to catch up."
         >
             <DataTable
                 source={usersSource}
