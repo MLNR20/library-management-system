@@ -4,6 +4,7 @@ using LibraryManagementSystem.Server.Services.Sections.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Controllers
 {
@@ -14,6 +15,11 @@ namespace LibraryManagementSystem.Server.Controllers
     [Route("api/v{version:apiVersion}/sections")]
     public class SectionsController(ISectionService sections) : ControllerBase
     {
+        [HttpGet("page")]
+        public async Task<ActionResult<PagedResult<SectionDto>>> GetPage(
+            [FromQuery] SectionPageQuery query, CancellationToken cancellationToken) =>
+            Ok(await sections.GetPageAsync(query, cancellationToken));
+
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<SectionDto>>> GetAll(CancellationToken cancellationToken) =>
             Ok(await sections.GetAllAsync(cancellationToken));

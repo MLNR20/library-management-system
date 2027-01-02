@@ -2,11 +2,11 @@ import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { z } from 'zod';
 import {
+    penaltyFeePages,
     PenaltyFeeStatus,
     useCreatePenaltyFee,
     useDeletePenaltyFee,
     useFeeBorrowers,
-    usePenaltyFees,
     useResolvePenaltyFee,
     useUpdatePenaltyFee,
 } from '../api/penalties.ts';
@@ -25,6 +25,7 @@ import { Modal } from '../components/ui/Modal.tsx';
 import { getErrorMessage } from '../lib/api.ts';
 
 const filters = [feeStatusFilter];
+const source = penaltyFeePages();
 
 const amount = z.number({ error: 'Enter the amount' }).min(0.01, 'Enter an amount above zero').max(1000000, 'That amount is too large');
 const remarksSchema = z.string().max(500, 'Remarks must be at most 500 characters');
@@ -45,7 +46,6 @@ type Dialog = { kind: 'create' } | { kind: 'edit' | 'delete' | 'resolve'; fee: P
 
 /** Librarians and administrators record, correct and clear what readers owe for books. */
 export function PenaltyFeesPage() {
-    const fees = usePenaltyFees();
     const borrowers = useFeeBorrowers();
     const books = bookHooks.useList();
     const create = useCreatePenaltyFee();
@@ -155,20 +155,14 @@ export function PenaltyFeesPage() {
                 </button>
             }
         >
-            {fees.isError ? (
-                <div role="alert" className="alert alert-error alert-soft">
-                    Could not load the penalty fees: {getErrorMessage(fees.error)}
-                </div>
-            ) : (
-                <DataTable
-                    data={fees.data}
-                    columns={columns}
-                    filters={filters}
-                    searchPlaceholder="Search borrower or book..."
-                    isLoading={fees.isLoading}
-                    emptyMessage="No penalty fees."
-                />
-            )}
+            <DataTable
+                source={source}
+                columns={columns}
+                filters={filters}
+                searchPlaceholder="Search borrower or book..."
+                emptyMessage="No penalty fees."
+                label="the penalty fees"
+            />
 
             <Modal open={dialog?.kind === 'create'} title="Create Penalty Fee" onClose={close}>
                 <FormBuilder

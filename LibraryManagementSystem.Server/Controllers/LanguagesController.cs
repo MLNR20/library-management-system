@@ -4,6 +4,7 @@ using LibraryManagementSystem.Server.Services.Languages.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Controllers
 {
@@ -14,6 +15,11 @@ namespace LibraryManagementSystem.Server.Controllers
     [Route("api/v{version:apiVersion}/languages")]
     public class LanguagesController(ILanguageService languages) : ControllerBase
     {
+        [HttpGet("page")]
+        public async Task<ActionResult<PagedResult<LanguageDto>>> GetPage(
+            [FromQuery] PageQuery query, CancellationToken cancellationToken) =>
+            Ok(await languages.GetPageAsync(query, cancellationToken));
+
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<LanguageDto>>> GetAll(CancellationToken cancellationToken) =>
             Ok(await languages.GetAllAsync(cancellationToken));

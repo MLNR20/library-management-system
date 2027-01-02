@@ -4,6 +4,7 @@ using LibraryManagementSystem.Server.Services.News.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Controllers
 {
@@ -13,6 +14,12 @@ namespace LibraryManagementSystem.Server.Controllers
     [Route("api/v{version:apiVersion}/faqs")]
     public class FaqsController(IFaqService faqs) : ControllerBase
     {
+        [Authorize(Roles = AppRoles.Staff)]
+        [HttpGet("page")]
+        public async Task<ActionResult<PagedResult<FaqDto>>> GetPage(
+            [FromQuery] PageQuery query, CancellationToken cancellationToken) =>
+            Ok(await faqs.GetPageAsync(query, cancellationToken));
+
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<FaqDto>>> GetAll(CancellationToken cancellationToken) =>
             Ok(await faqs.GetAllAsync(cancellationToken));

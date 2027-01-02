@@ -1,4 +1,5 @@
 using LibraryManagementSystem.Server.Dtos.AuditLogs;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Services.Audit.Interfaces
 {

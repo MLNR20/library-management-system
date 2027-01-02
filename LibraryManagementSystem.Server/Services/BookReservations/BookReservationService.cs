@@ -13,6 +13,8 @@ using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using LibraryManagementSystem.Server.Dtos.Paging;
+using LibraryManagementSystem.Server.Services.Shared;
 
 namespace LibraryManagementSystem.Server.Services.BookReservations
 {
@@ -132,5 +134,53 @@ namespace LibraryManagementSystem.Server.Services.BookReservations
 
         private static IQueryable<BookReservation> WithRelations(IQueryable<BookReservation> reservations) =>
             reservations.Include(r => r.Book).Include(r => r.Student).Include(r => r.Borrowing);
+
+        public Task<PagedResult<BookReservationDto>> GetPageAsync(
+            string requesterId, bool isStaff, BookReservationPageQuery query, CancellationToken cancellationToken = default)
+        {
+            var reservations = WithRelations(unitOfWork.Repository<BookReservation>().Query());
+
+            if (!isStaff)
+            {
+                reservations = reservations.Where(r => r.StudentId == requesterId);
+            }
+
+            if (query.History)
+            {
+                reservations = reservations.Where(r =>
+                    r.Status == BookReservationStatus.Returned
+                    || r.Status == BookReservationStatus.Cancelled
+                    || r.Status == BookReservationStatus.ForReimbursement);
+            }
+
+            if (query.Status is { } status)
+            {
+                reservations = reservations.Where(r => r.Status == status);
+            }
+
+            if (query.Term is { } term)
+            {
+                var statuses = Enum.GetValues<BookReservationStatus>().Where(s => StatusLabel(s).Contains(term)).ToList();
+
+                reservations = reservations.Where(r => r.Book.Title.ToLower().Contains(term) || statuses.Contains(r.Status));
+            }
+
+            var sorts = new ColumnSorts<BookReservation>(rows => rows.OrderByDescending(r => r.ReservedAtUtc))
+                .Add("bookTitle", r => r.Book.Title)
+                .Add("reservedAtUtc", r => r.ReservedAtUtc)
+                .Add("status", r => r.Status);
+
+            return reservations.ToPageAsync(query, sorts, r => r.Id, r => BookReservationMapper.ToDto(r), cancellationToken);
+        }
+
+        // As the client words them (bookReservationStatusLabels), lower-cased.
+        private static string StatusLabel(BookReservationStatus status) => status switch
+        {
+            BookReservationStatus.Reserved => "reserved for you",
+            BookReservationStatus.Borrowed => "on loan",
+            BookReservationStatus.ReturnRequested => "waiting for the librarian",
+            BookReservationStatus.ForReimbursement => "for payment / reimbursement",
+            _ => status.ToString().ToLowerInvariant()
+        };
     }
 }

@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { z } from 'zod';
 import { CrudPage } from '../components/crud/CrudPage.tsx';
 import { createDataTableColumnHelper } from '../components/data-table/tableConfig.ts';
+import type { DataTableFilter } from '../components/data-table/tableConfig.ts';
 import type { FormField } from '../components/form/FormBuilder.tsx';
 import { RichText, richTextToPlain } from '../components/ui/RichText.tsx';
 import { announcementHooks, floorHooks } from '../api/resources.ts';
@@ -21,7 +22,7 @@ const columns = helper.columns([
             </span>
         ),
     }),
-    // Searches and sorts on the plain text, but shows the message with its formatting.
+    // Shows the message with its formatting.
     helper.accessor(announcement => richTextToPlain(announcement.body), {
         id: 'body',
         header: 'Message',
@@ -69,8 +70,20 @@ export function AnnouncementsPage() {
         [floors],
     );
 
+    const filters = useMemo<DataTableFilter[]>(
+        () => [
+            {
+                id: 'floor',
+                label: 'Floors',
+                options: [{ value: 'library', label: ENTIRE_LIBRARY }, ...(floors ?? []).map(f => ({ value: f.id, label: f.name }))],
+            },
+        ],
+        [floors],
+    );
+
     return (
         <CrudPage
+            filters={filters}
             title="Announcements"
             singular="announcement"
             description="Notices for readers. Pick a floor, or leave it on Entire library."

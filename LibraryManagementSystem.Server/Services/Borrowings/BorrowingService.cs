@@ -12,6 +12,8 @@ using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using LibraryManagementSystem.Server.Dtos.Paging;
+using LibraryManagementSystem.Server.Services.Shared;
 
 namespace LibraryManagementSystem.Server.Services.Borrowings
 {
@@ -235,5 +237,56 @@ namespace LibraryManagementSystem.Server.Services.Borrowings
 
         private static IQueryable<Borrowing> WithRelations(IQueryable<Borrowing> loans) =>
             loans.Include(b => b.Book).Include(b => b.User);
+
+        public Task<PagedResult<BorrowingDto>> GetPageAsync(
+            string requesterId, bool allUsers, LoanPageQuery query, CancellationToken cancellationToken = default)
+        {
+            var now = DateTime.UtcNow;
+            var loans = WithRelations(unitOfWork.Repository<Borrowing>().Query());
+
+            if (!allUsers)
+            {
+                loans = loans.Where(b => b.UserId == requesterId);
+            }
+
+            if (query.Returned is { } returned)
+            {
+                // A loan closed with a fee is listed with the fees, not as a return.
+                loans = returned
+                    ? loans.Where(b => b.ReturnedAtUtc != null && !b.ClosedForReimbursement)
+                    : loans.Where(b => b.ReturnedAtUtc == null);
+            }
+
+            if (query.Late is { } late)
+            {
+                loans = late ? loans.Where(BorrowingRules.Overdue(now)) : loans.Where(b => (b.ReturnedAtUtc ?? now) <= b.DueAtUtc);
+            }
+
+            if (query.Term is { } term)
+            {
+                loans = loans.Where(b => b.Book.Title.ToLower().Contains(term));
+            }
+
+            var sorts = new ColumnSorts<Borrowing>(rows => rows.OrderByDescending(b => b.BorrowedAtUtc))
+                .Add("bookTitle", b => b.Book.Title)
+                .Add("borrowedAtUtc", b => b.BorrowedAtUtc)
+                .Add("dueAtUtc", b => b.DueAtUtc)
+                .Add("returnedAtUtc", b => b.ReturnedAtUtc)
+                // How long past due; nothing for a loan that is on time.
+                .Add("overdueDays", b => (b.ReturnedAtUtc ?? now) > b.DueAtUtc ? (b.ReturnedAtUtc ?? now) - b.DueAtUtc : TimeSpan.Zero);
+
+            // A returned loan's penalty is stored; an open one grows with the time it is late.
+            if (query.Returned == true)
+            {
+                sorts.Add("penaltyAmount", b => b.PenaltyAmount);
+            }
+            else
+            {
+                sorts.Add("penaltyAmount", b => (b.ReturnedAtUtc ?? now) > b.DueAtUtc ? (b.ReturnedAtUtc ?? now) - b.DueAtUtc : TimeSpan.Zero);
+            }
+
+            return loans.ToPageAsync(
+                query, sorts, b => b.Id, b => BorrowingMapper.ToDto(b, now, settings.PenaltyPerDay), cancellationToken);
+        }
     }
 }

@@ -6,6 +6,7 @@ using LibraryManagementSystem.Server.Services.Exports.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Controllers
 {
@@ -16,6 +17,11 @@ namespace LibraryManagementSystem.Server.Controllers
     [Route("api/v{version:apiVersion}/books")]
     public class BooksController(IBookService books, IBookExporterFactory exporterFactory) : ControllerBase
     {
+        [HttpGet("page")]
+        public async Task<ActionResult<PagedResult<BookDto>>> GetPage(
+            [FromQuery] BookPageQuery query, CancellationToken cancellationToken) =>
+            Ok(await books.GetPageAsync(query, cancellationToken));
+
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<BookDto>>> GetAll(CancellationToken cancellationToken) =>
             Ok(await books.GetAllAsync(cancellationToken));

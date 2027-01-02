@@ -8,6 +8,7 @@ using LibraryManagementSystem.Server.Services.Borrowings.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Controllers
 {
@@ -21,6 +22,11 @@ namespace LibraryManagementSystem.Server.Controllers
     public class BorrowingsController(
         IBorrowingService borrowings, IBorrowingNotifier notifier, ILoanInsightsService insights) : ControllerBase
     {
+        [HttpGet("page")]
+        public async Task<ActionResult<PagedResult<BorrowingDto>>> GetPage(
+            [FromQuery] LoanPageQuery query, CancellationToken cancellationToken) =>
+            Ok(await borrowings.GetPageAsync(CurrentUserId(), IsStaff(), query, cancellationToken));
+
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<BorrowingDto>>> GetAll(
             [FromQuery] BorrowingFilter filter, [FromQuery] string? userId, CancellationToken cancellationToken) =>

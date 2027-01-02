@@ -36,5 +36,10 @@ namespace LibraryManagementSystem.Server.Services.Shared
 
         [GeneratedRegex(@"\s+")]
         private static partial Regex WhitespaceRegex();
+
+        // A regular expression that finds the term in the text of stored HTML, not inside a tag. The characters the
+        // editor stores as entities are looked for as entities.
+        public static string TextPattern(string term) =>
+            "(^|>)[^<]*" + Regex.Escape(term.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;"));
     }
 }

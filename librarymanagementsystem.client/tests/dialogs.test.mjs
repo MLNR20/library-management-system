@@ -1,6 +1,7 @@
 // Renders the real components to HTML through Vite, so no test packages are needed. Run with `npm test`.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
@@ -90,7 +91,14 @@ test("the reader's fee table lists the fee and offers no actions", async () => {
         id: '1', bookTitle: 'Dune', penaltyAmount: 25, status: 0, dateIssuedUtc: '2026-12-26T00:00:00Z',
         clearedDateUtc: null, remarks: 'Water damage',
     };
-    const html = renderToStaticMarkup(createElement(DataTable, { data: [fee], columns: feeColumns }));
+    // The table asks the server for a page at a time; its first page is put in the cache so that nothing is requested.
+    const client = new QueryClient();
+    const source = { queryKey: ['penaltyFees'], url: '/penalty-fees/page' };
+    client.setQueryData(['penaltyFees', 'page', source.url, { page: 1, pageSize: 10 }], { items: [fee], total: 1 });
+    const html = renderToStaticMarkup(
+        createElement(QueryClientProvider, { client }, createElement(DataTable, { source, columns: feeColumns })),
+    );
+    client.clear();
 
     for (const text of ['Dune', '25.00', 'Unpaid', 'Water damage', 'Cleared date']) assert.ok(html.includes(text), text);
     assert.doesNotMatch(html, />(Edit|Delete|Resolve|Clear)<|aria-label="(Edit|Delete|Resolve)/);

@@ -9,13 +9,30 @@ import libraryIllustration from '../assets/illustrations/library-bro.svg';
 import studyingIllustration from '../assets/illustrations/studying-bro.svg';
 import { BanknotesIcon, CheckCircleIcon, LoanIcon, ReceiptIcon, WarningIcon } from '../components/ui/icons.tsx';
 import { BorrowingStatus, useBorrowings } from '../api/borrowings.ts';
-import { PenaltyFeeStatus, usePenaltyFees } from '../api/penalties.ts';
+import { penaltyFeePages, PenaltyFeeStatus, usePenaltyFees } from '../api/penalties.ts';
 import { feeColumns, feeStatusFilter } from '../components/penalties/penaltyColumns.tsx';
 import type { Borrowing } from '../api/borrowings.ts';
 import { formatDay } from '../api/bookReservations.ts';
 import { getErrorMessage } from '../lib/api.ts';
 
 const feeFilters = [feeStatusFilter];
+const feeSource = penaltyFeePages(true);
+const lateFilter = (late: string) => ({
+    id: 'late',
+    label: 'Loans',
+    options: [
+        { value: 'true', label: late },
+        { value: 'false', label: 'On time' },
+    ],
+});
+const openFilters = [lateFilter('Overdue')];
+const returnedFilters = [lateFilter('Returned late')];
+const loanSource = (returned: boolean) => ({
+    queryKey: ['borrowings'],
+    url: '/borrowings/page',
+    params: { returned },
+    refetchInterval: 30 * 1000,
+});
 const amount = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const description = 'The books you have on loan and any penalty for returning them late. Bring a book back by its due date to avoid one.';
@@ -140,14 +157,14 @@ export function StudentLoanBalancePage() {
                                         Find one under "Find a book" and reserve it; it will show up here once you collect it.
                                     </EmptyState>
                                 ) : (
-                                    <LoanTable loans={open} showReturned={false} />
+                                    <LoanTable key="open" showReturned={false} />
                                 )
                             ) : returned.length === 0 ? (
                                 <EmptyState image={studyingIllustration} title="You have not returned any books yet">
                                     Books you bring back, and any penalty, are listed here.
                                 </EmptyState>
                             ) : (
-                                <LoanTable loans={returned} showReturned />
+                                <LoanTable key="returned" showReturned />
                             )}
                         </div>
                     </section>
@@ -156,22 +173,16 @@ export function StudentLoanBalancePage() {
                         <h2 id="penalty-fees-heading" className="text-lg font-bold">
                             Penalty fees
                         </h2>
-                        {fees.isError ? (
-                            <div role="alert" className="alert alert-error alert-soft">
-                                Could not load your penalty fees: {getErrorMessage(fees.error)}
-                            </div>
-                        ) : (
-                            <DataTable
-                                data={fees.data}
-                                columns={feeColumns}
-                                filters={feeFilters}
-                                searchPlaceholder="Search fees..."
-                                isLoading={fees.isLoading}
-                                emptyMessage="You have no penalty fees."
-                                initialPageSize={5}
-                                pageSizeOptions={[5, 10, 20]}
-                            />
-                        )}
+                        <DataTable
+                            source={feeSource}
+                            columns={feeColumns}
+                            filters={feeFilters}
+                            searchPlaceholder="Search fees..."
+                            emptyMessage="You have no penalty fees."
+                            label="your penalty fees"
+                            initialPageSize={5}
+                            pageSizeOptions={[5, 10, 20]}
+                        />
                     </section>
                 </div>
             )}
@@ -210,7 +221,7 @@ function sum(loans: Borrowing[]) {
 
 const helper = createDataTableColumnHelper<Borrowing>();
 
-// Dates sort on the ISO string and show formatted; kept at module scope so the table gets stable columns.
+// Kept at module scope so the table gets stable columns.
 const bookColumn = helper.accessor('bookTitle', { header: 'Book' });
 const borrowedColumn = helper.accessor('borrowedAtUtc', { header: 'Borrowed', cell: info => formatDay(info.getValue()) });
 const dueColumn = helper.accessor('dueAtUtc', {
@@ -232,12 +243,14 @@ const penaltyColumn = helper.accessor('penaltyAmount', { header: 'Penalty', cell
 const onLoanColumns = helper.columns([bookColumn, borrowedColumn, dueColumn, daysLateColumn, penaltyColumn]);
 const returnedColumns = helper.columns([bookColumn, borrowedColumn, dueColumn, returnedColumn, daysLateColumn, penaltyColumn]);
 
-function LoanTable({ loans, showReturned }: { loans: Borrowing[]; showReturned: boolean }) {
+function LoanTable({ showReturned }: { showReturned: boolean }) {
     return (
         <DataTable
-            data={loans}
+            source={loanSource(showReturned)}
             columns={showReturned ? returnedColumns : onLoanColumns}
+            filters={showReturned ? returnedFilters : openFilters}
             searchPlaceholder="Search books..."
+            label="your loans"
             initialPageSize={5}
             pageSizeOptions={[5, 10, 20]}
         />

@@ -5,6 +5,8 @@ using LibraryManagementSystem.Server.Repositories;
 using LibraryManagementSystem.Server.Services.News.Interfaces;
 using LibraryManagementSystem.Server.Services.Shared;
 using Microsoft.EntityFrameworkCore;
+using LibraryManagementSystem.Server.Dtos.Paging;
+using System.Text.RegularExpressions;
 
 namespace LibraryManagementSystem.Server.Services.News
 {
@@ -63,6 +65,27 @@ namespace LibraryManagementSystem.Server.Services.News
             await unitOfWork.SaveChangesAsync(cancellationToken);
 
             return true;
+        }
+
+        public Task<PagedResult<FaqDto>> GetPageAsync(PageQuery query, CancellationToken cancellationToken = default)
+        {
+            var faqs = unitOfWork.Repository<Faq>().Query();
+
+            if (query.Term is { } term)
+            {
+                var inText = RichText.TextPattern(term);
+
+                faqs = faqs.Where(f =>
+                    f.Question.ToLower().Contains(term)
+                    || Regex.IsMatch(f.Answer, inText, RegexOptions.IgnoreCase | RegexOptions.Singleline));
+            }
+
+            var sorts = new ColumnSorts<Faq>(rows => rows.OrderBy(f => f.Position).ThenBy(f => f.CreatedAt))
+                .Add("position", f => f.Position)
+                .Add("question", f => f.Question)
+                .Add("answer", f => f.Answer);
+
+            return faqs.ToPageAsync(query, sorts, f => f.Id, NewsMapper.ToDto, cancellationToken);
         }
     }
 }

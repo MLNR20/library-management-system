@@ -8,6 +8,8 @@ using LibraryManagementSystem.Server.Services.Penalties.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using LibraryManagementSystem.Server.Dtos.Paging;
+using LibraryManagementSystem.Server.Services.Shared;
 
 namespace LibraryManagementSystem.Server.Services.Penalties
 {
@@ -171,5 +173,45 @@ namespace LibraryManagementSystem.Server.Services.Penalties
         private static PenaltyFeeDto ToDto(PenaltyFee fee) => new(
             fee.Id, fee.UserId, fee.User.UserName ?? fee.UserId, fee.BookId, fee.Book.Title, fee.PenaltyAmount, fee.Status,
             fee.DateIssuedUtc, fee.ClearedBy?.UserName, fee.ClearedDateUtc, fee.Remarks);
+
+        public Task<PagedResult<PenaltyFeeDto>> GetPageAsync(
+            string requesterId, bool isStaff, PenaltyFeePageQuery query, CancellationToken cancellationToken = default)
+        {
+            var fees = WithRelations(unitOfWork.Repository<PenaltyFee>().Query());
+            if (!isStaff)
+            {
+                fees = fees.Where(f => f.UserId == requesterId);
+            }
+
+            if (query.Status is { } status)
+            {
+                fees = fees.Where(f => f.Status == status);
+            }
+
+            if (query.Term is { } term)
+            {
+                var statuses = Enum.GetValues<PenaltyFeeStatus>().Where(s => s.ToString().ToLowerInvariant().Contains(term)).ToList();
+
+                fees = fees.Where(f =>
+                    f.Book.Title.ToLower().Contains(term)
+                    || f.User.UserName!.ToLower().Contains(term)
+                    || (f.Remarks != null && f.Remarks.ToLower().Contains(term))
+                    || statuses.Contains(f.Status));
+            }
+
+            // Unpaid first, as in the full list.
+            var sorts = new ColumnSorts<PenaltyFee>(rows => rows
+                    .OrderBy(f => f.Status == PenaltyFeeStatus.Cleared)
+                    .ThenByDescending(f => f.DateIssuedUtc))
+                .Add("userName", f => f.User.UserName)
+                .Add("bookTitle", f => f.Book.Title)
+                .Add("penaltyAmount", f => f.PenaltyAmount)
+                .Add("status", f => f.Status == PenaltyFeeStatus.Unpaid)
+                .Add("dateIssuedUtc", f => f.DateIssuedUtc)
+                .Add("clearedDateUtc", f => f.ClearedDateUtc)
+                .Add("remarks", f => f.Remarks ?? "");
+
+            return fees.ToPageAsync(query, sorts, f => f.Id, ToDto, cancellationToken);
+        }
     }
 }

@@ -31,12 +31,11 @@ const columns = helper.columns([
         ),
     }),
     helper.accessor(book => book.authors.map(a => a.name).join(', '), { id: 'authors', header: 'Authors' }),
-    helper.accessor('genreName', { header: 'Genre', filterFn: 'equalsString' }),
+    helper.accessor('genreName', { header: 'Genre' }),
     helper.accessor('isbn', { header: 'ISBN', cell: info => <span className="whitespace-nowrap">{info.getValue()}</span> }),
     helper.accessor(book => bookStatusLabels[book.status], {
         id: 'status',
         header: 'Status',
-        filterFn: 'equalsString',
         cell: info => <span className={`badge whitespace-nowrap ${statusBadge[info.getValue()]}`}>{info.getValue()}</span>,
     }),
     helper.accessor(book => book.rows.map(rowLabel).join('; '), {
@@ -109,8 +108,8 @@ export function BooksPage() {
 
     const filters = useMemo<DataTableFilter[]>(
         () => [
-            { columnId: 'genreName', label: 'Genres', options: (genres ?? []).map(g => ({ value: g.name, label: g.name })) },
-            { columnId: 'status', label: 'Statuses', options: statusOptions.map(s => ({ value: s.label, label: s.label })) },
+            { id: 'genreId', label: 'Genres', options: (genres ?? []).map(g => ({ value: g.id, label: g.name })) },
+            { id: 'status', label: 'Statuses', options: statusOptions },
         ],
         [genres],
     );

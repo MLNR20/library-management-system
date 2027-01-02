@@ -1,5 +1,6 @@
 using LibraryManagementSystem.Server.Dtos.Borrowings;
 using LibraryManagementSystem.Server.Dtos.Penalties;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Services.Borrowings.Interfaces
 {
@@ -33,5 +34,8 @@ namespace LibraryManagementSystem.Server.Services.Borrowings.Interfaces
         Task<BorrowingDto?> CloseForReimbursementAsync(Guid id, ChargeLoanRequest request, CancellationToken cancellationToken = default);
 
         Task<IReadOnlyList<BorrowingDto>> RefreshPenaltiesAsync(CancellationToken cancellationToken = default);
+
+        // One page of the table, searched, filtered and sorted.
+        Task<PagedResult<BorrowingDto>> GetPageAsync(string requesterId, bool allUsers, LoanPageQuery query, CancellationToken cancellationToken = default);
     }
 }

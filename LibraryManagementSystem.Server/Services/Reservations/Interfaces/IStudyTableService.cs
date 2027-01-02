@@ -1,4 +1,5 @@
 using LibraryManagementSystem.Server.Dtos.Reservations;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Services.Reservations.Interfaces
 {
@@ -15,5 +16,8 @@ namespace LibraryManagementSystem.Server.Services.Reservations.Interfaces
 
         // Throws InvalidOperationException while the table has reservations (take it out of service instead).
         Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
+
+        // One page of the table, searched, filtered and sorted.
+        Task<PagedResult<StudyTableDto>> GetPageAsync(TablePageQuery query, bool includeInactive, CancellationToken cancellationToken = default);
     }
 }

@@ -5,6 +5,7 @@ using LibraryManagementSystem.Server.Services.Reservations.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Controllers
 {
@@ -16,6 +17,11 @@ namespace LibraryManagementSystem.Server.Controllers
     public class TablesController(IStudyTableService tables) : ControllerBase
     {
         private bool IsStaff() => User.IsInRole(AppRoles.Administrator) || User.IsInRole(AppRoles.Librarian);
+
+        [HttpGet("page")]
+        public async Task<ActionResult<PagedResult<StudyTableDto>>> GetPage(
+            [FromQuery] TablePageQuery query, CancellationToken cancellationToken) =>
+            Ok(await tables.GetPageAsync(query, includeInactive: IsStaff(), cancellationToken));
 
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<StudyTableDto>>> GetAll(CancellationToken cancellationToken) =>

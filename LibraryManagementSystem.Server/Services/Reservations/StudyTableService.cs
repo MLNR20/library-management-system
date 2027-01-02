@@ -3,6 +3,8 @@ using LibraryManagementSystem.Server.Models;
 using LibraryManagementSystem.Server.Repositories;
 using LibraryManagementSystem.Server.Services.Reservations.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using LibraryManagementSystem.Server.Dtos.Paging;
+using LibraryManagementSystem.Server.Services.Shared;
 
 namespace LibraryManagementSystem.Server.Services.Reservations
 {
@@ -111,5 +113,49 @@ namespace LibraryManagementSystem.Server.Services.Reservations
 
         private static StudyTableDto ToDto(StudyTable table) =>
             new(table.Id, table.Name, table.Seats, table.IsActive, table.SectionId, table.Section?.Name);
+
+        public async Task<PagedResult<StudyTableDto>> GetPageAsync(
+            TablePageQuery query, bool includeInactive, CancellationToken cancellationToken = default)
+        {
+            IQueryable<StudyTable> tables = unitOfWork.Repository<StudyTable>().Query().Include(t => t.Section);
+            if (!includeInactive)
+            {
+                tables = tables.Where(t => t.IsActive);
+            }
+
+            if (query.SectionId is { } sectionId)
+            {
+                tables = tables.Where(t => t.SectionId == sectionId);
+            }
+
+            if (query.Active is { } active)
+            {
+                tables = tables.Where(t => t.IsActive == active);
+            }
+
+            if (query.Term is { } term)
+            {
+                tables = tables.Where(t =>
+                    EF.Functions.Collate(t.Name, Paging.PlainCollation).ToLower().Contains(term)
+                    || (t.Section != null && EF.Functions.Collate(t.Section.Name, Paging.PlainCollation).ToLower().Contains(term)));
+            }
+
+            // Sorted here, not in the database, so that "Table 2" stays ahead of "Table 10".
+            var found = (await tables.ToListAsync(cancellationToken)).Select(ToDto);
+            var sorted = query.Sort switch
+            {
+                "seats" => query.Desc ? found.OrderByDescending(t => t.Seats) : found.OrderBy(t => t.Seats),
+                "section" => OrderByName(found, t => t.SectionName ?? "", query.Desc),
+                "status" => query.Desc ? found.OrderByDescending(t => !t.IsActive) : found.OrderBy(t => !t.IsActive),
+                "name" => OrderByName(found, t => t.Name, query.Desc),
+                _ => OrderByName(found, t => t.Name, false)
+            };
+
+            return sorted.ThenBy(t => t.Name, NameOrder.Instance).ThenBy(t => t.Id).ToPage(query);
+        }
+
+        private static IOrderedEnumerable<StudyTableDto> OrderByName(
+            IEnumerable<StudyTableDto> tables, Func<StudyTableDto, string> name, bool descending) =>
+            descending ? tables.OrderByDescending(name, NameOrder.Instance) : tables.OrderBy(name, NameOrder.Instance);
     }
 }

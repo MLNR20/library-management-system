@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { PenaltyFeeStatus, usePenaltyFees } from '../api/penalties.ts';
+import { penaltyFeePages, PenaltyFeeStatus, usePenaltyFees } from '../api/penalties.ts';
 import { DataTable } from '../components/data-table/DataTable.tsx';
 import { Page } from '../components/layout/Page.tsx';
 import { feeColumns, feeStatusFilter } from '../components/penalties/penaltyColumns.tsx';
@@ -8,6 +8,7 @@ import { BanknotesIcon, CheckCircleIcon, WarningIcon } from '../components/ui/ic
 import { getErrorMessage } from '../lib/api.ts';
 
 const filters = [feeStatusFilter];
+const source = penaltyFeePages(true);
 const amount = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** The reader's fees for lost or damaged books. Late-return penalties are on the loan balance page. */
@@ -56,12 +57,12 @@ export function StudentPenaltiesPage() {
                     )}
 
                     <DataTable
-                        data={fees.data}
+                        source={source}
                         columns={feeColumns}
                         filters={filters}
                         searchPlaceholder="Search fees..."
-                        isLoading={fees.isLoading}
                         emptyMessage="You have no fees for lost or damaged books."
+                        label="your penalty fees"
                     />
 
                     <p className="text-sm opacity-70">

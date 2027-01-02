@@ -7,6 +7,7 @@ using LibraryManagementSystem.Server.Services.Borrowings.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Controllers
 {
@@ -19,6 +20,11 @@ namespace LibraryManagementSystem.Server.Controllers
     [Route("api/v{version:apiVersion}/book-reservations")]
     public class BookReservationsController(IBookReservationService reservations, IBorrowingNotifier notifier) : ControllerBase
     {
+        [HttpGet("page")]
+        public async Task<ActionResult<PagedResult<BookReservationDto>>> GetPage(
+            [FromQuery] BookReservationPageQuery query, CancellationToken cancellationToken) =>
+            Ok(await reservations.GetPageAsync(CurrentUserId(), IsStaff(), query, cancellationToken));
+
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<BookReservationDto>>> GetAll(
             [FromQuery] BookReservationStatus? status, CancellationToken cancellationToken) =>

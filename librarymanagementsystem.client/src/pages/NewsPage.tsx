@@ -22,7 +22,7 @@ const newsColumns = newsHelper.columns([
             ),
     }),
     newsHelper.accessor('title', { header: 'Title' }),
-    // Searches and sorts on the plain text, but shows the article with its formatting.
+    // Shows the article with its formatting.
     newsHelper.accessor(post => richTextToPlain(post.body), {
         id: 'body',
         header: 'Article',

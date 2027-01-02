@@ -7,6 +7,7 @@ using LibraryManagementSystem.Server.Services.Roles.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Controllers
 {
@@ -17,6 +18,11 @@ namespace LibraryManagementSystem.Server.Controllers
     [Route("api/v{version:apiVersion}/roles")]
     public class RolesController(IRoleService roles, IUserRoleService userRoles, IAuditService audit) : ControllerBase
     {
+        [HttpGet("page")]
+        public async Task<ActionResult<PagedResult<RoleDto>>> GetPage(
+            [FromQuery] PageQuery query, CancellationToken cancellationToken) =>
+            Ok(await roles.GetPageAsync(query, cancellationToken));
+
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<RoleDto>>> GetAll(CancellationToken cancellationToken) =>
             Ok(await roles.GetAllAsync(cancellationToken));

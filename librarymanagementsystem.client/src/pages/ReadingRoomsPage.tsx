@@ -2,24 +2,29 @@ import { useMemo } from 'react';
 import { z } from 'zod';
 import { CrudPage } from '../components/crud/CrudPage.tsx';
 import { createDataTableColumnHelper } from '../components/data-table/tableConfig.ts';
+import type { DataTableFilter } from '../components/data-table/tableConfig.ts';
 import type { FormField } from '../components/form/FormBuilder.tsx';
 import { RoomCell } from '../components/tables/RoomCell.tsx';
-import { floorHooks, isReadingRoomModel, SectionModel, sectionHooks, shelfHooks } from '../api/resources.ts';
+import { floorHooks, SectionModel, sectionHooks, shelfHooks } from '../api/resources.ts';
 import type { Section } from '../api/resources.ts';
-import { compareNames } from '../lib/compareNames.ts';
 
 // A reading room is a section whose model is ReadingRoom or StudyRoom (the glass-walled room): this page manages just those.
 
 const helper = createDataTableColumnHelper<Section>();
 const columns = helper.columns([
-    helper.accessor('name', { header: 'Name', sortFn: (a, b) => compareNames(a.original.name, b.original.name) }),
+    helper.accessor('name', { header: 'Name' }),
     helper.accessor('floorName', { header: 'Floor' }),
     helper.accessor('shelfName', { header: 'Shelf' }),
     helper.display({ id: 'furnishing', header: 'Tables and seats', cell: info => <RoomCell section={info.row.original} part="furnishing" /> }),
     helper.display({ id: 'bookings', header: 'Reservations', cell: info => <RoomCell section={info.row.original} part="bookings" /> }),
 ]);
 
-const isReadingRoom = (section: Section) => isReadingRoomModel(section.model);
+const roomsOnly = { rooms: true };
+
+const kindOptions = [
+    { value: String(SectionModel.ReadingRoom), label: 'Reading room (open tables)' },
+    { value: String(SectionModel.StudyRoom), label: 'Study room (glass walls, TV, table)' },
+];
 
 const roomSchema = z.object({
     name: z.string().trim().min(1, 'Name is required').max(100, 'Name must be at most 100 characters'),
@@ -57,17 +62,23 @@ export function ReadingRoomsPage() {
                 label: 'Kind of room',
                 type: 'select',
                 description: 'A study room is built on the 3D map as a glass-walled room with a TV and a table; a reading room has open tables.',
-                options: [
-                    { value: String(SectionModel.ReadingRoom), label: 'Reading room (open tables)' },
-                    { value: String(SectionModel.StudyRoom), label: 'Study room (glass walls, TV, table)' },
-                ],
+                options: kindOptions,
             },
         ],
         [floors, shelves],
     );
 
+    const filters = useMemo<DataTableFilter[]>(
+        () => [
+            { id: 'floorId', label: 'Floors', options: (floors ?? []).map(f => ({ value: f.id, label: f.name })) },
+            { id: 'model', label: 'Kinds of room', options: kindOptions },
+        ],
+        [floors],
+    );
+
     return (
         <CrudPage
+            filters={filters}
             title="Reading rooms"
             singular="reading room"
             description="The rooms students can reserve as a whole, and whose tables they can book. Add tables to a room on the Tables page; decide requests under Room reservations."
@@ -79,7 +90,7 @@ export function ReadingRoomsPage() {
             toFormValues={room => ({ name: room.name, floorId: room.floorId, shelfId: room.shelfId, model: String(room.model) as RoomFormInput['model'] })}
             toRequest={values => ({ name: values.name, floorId: values.floorId, shelfId: values.shelfId, model: Number(values.model) as SectionModel })}
             itemLabel={room => room.name}
-            filterItems={isReadingRoom}
+            tableParams={roomsOnly}
         />
     );
 }

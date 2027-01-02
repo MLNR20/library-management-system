@@ -6,6 +6,7 @@ using LibraryManagementSystem.Server.Services.Penalties.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Controllers
 {
@@ -18,6 +19,11 @@ namespace LibraryManagementSystem.Server.Controllers
     public class PenaltyFeesController(IPenaltyFeeService fees) : ControllerBase
     {
         // mine=true narrows staff to their own fees too, for the readers' view.
+        [HttpGet("page")]
+        public async Task<ActionResult<PagedResult<PenaltyFeeDto>>> GetPage(
+            [FromQuery] PenaltyFeePageQuery query, CancellationToken cancellationToken) =>
+            Ok(await fees.GetPageAsync(CurrentUserId(), IsStaff() && !query.Mine, query, cancellationToken));
+
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<PenaltyFeeDto>>> GetAll(
             CancellationToken cancellationToken, [FromQuery] bool mine = false) =>

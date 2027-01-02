@@ -4,6 +4,8 @@ using LibraryManagementSystem.Server.Models;
 using LibraryManagementSystem.Server.Repositories;
 using LibraryManagementSystem.Server.Services.Sections.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using LibraryManagementSystem.Server.Dtos.Paging;
+using LibraryManagementSystem.Server.Services.Shared;
 
 namespace LibraryManagementSystem.Server.Services.Sections
 {
@@ -109,5 +111,60 @@ namespace LibraryManagementSystem.Server.Services.Sections
             section.Floor = floor;
             section.Shelf = shelf;
         }
+
+        public async Task<PagedResult<SectionDto>> GetPageAsync(
+            SectionPageQuery query, CancellationToken cancellationToken = default)
+        {
+            var sections = WithLocation(unitOfWork.Sections.Query());
+
+            if (query.Rooms)
+            {
+                sections = sections.Where(s => s.Model == SectionModel.ReadingRoom || s.Model == SectionModel.StudyRoom);
+            }
+
+            if (query.FloorId is { } floorId)
+            {
+                sections = sections.Where(s => s.FloorId == floorId);
+            }
+
+            if (query.Model is { } model)
+            {
+                sections = sections.Where(s => s.Model == model);
+            }
+
+            if (query.Term is { } term)
+            {
+                var models = Enum.GetValues<SectionModel>().Where(m => ModelLabel(m).ToLowerInvariant().Contains(term)).ToList();
+
+                sections = sections.Where(s =>
+                    EF.Functions.Collate(s.Name, Paging.PlainCollation).ToLower().Contains(term)
+                    || EF.Functions.Collate(s.Floor.Name, Paging.PlainCollation).ToLower().Contains(term)
+                    || EF.Functions.Collate(s.Shelf.Name, Paging.PlainCollation).ToLower().Contains(term)
+                    || models.Contains(s.Model));
+            }
+
+            // Sorted here, not in the database, so that "Reading Room V" stays ahead of "Reading Room IX".
+            var found = (await sections.ToListAsync(cancellationToken)).Select(SectionMapper.ToDto);
+            Func<SectionDto, string> key = query.Sort switch
+            {
+                "floorName" => s => s.FloorName,
+                "shelfName" => s => s.ShelfName,
+                "model" => s => ModelLabel(s.Model),
+                _ => s => s.Name
+            };
+            var sorted = query.Desc && query.Sort is not null
+                ? found.OrderByDescending(key, NameOrder.Instance)
+                : found.OrderBy(key, NameOrder.Instance);
+
+            return sorted.ThenBy(s => s.Name, NameOrder.Instance).ThenBy(s => s.Id).ToPage(query);
+        }
+
+        // As the client words them (sectionModelLabels).
+        private static string ModelLabel(SectionModel model) => model switch
+        {
+            SectionModel.ReadingRoom => "Reading room",
+            SectionModel.StudyRoom => "Study room (glass walls, TV, table)",
+            _ => model.ToString()
+        };
     }
 }

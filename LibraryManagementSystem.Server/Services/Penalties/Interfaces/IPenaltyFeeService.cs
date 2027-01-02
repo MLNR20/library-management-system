@@ -1,4 +1,5 @@
 using LibraryManagementSystem.Server.Dtos.Penalties;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Services.Penalties.Interfaces
 {
@@ -21,5 +22,8 @@ namespace LibraryManagementSystem.Server.Services.Penalties.Interfaces
 
         // Marks the fee cleared by this member of staff. Null when there is no such fee.
         Task<PenaltyFeeDto?> ResolveAsync(Guid id, string staffId, string? remarks, CancellationToken cancellationToken = default);
+
+        // One page of the table, searched, filtered and sorted.
+        Task<PagedResult<PenaltyFeeDto>> GetPageAsync(string requesterId, bool isStaff, PenaltyFeePageQuery query, CancellationToken cancellationToken = default);
     }
 }

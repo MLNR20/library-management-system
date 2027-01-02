@@ -46,13 +46,6 @@ export function useTwoFactor() {
     });
 }
 
-export function useLoginHistory() {
-    return useQuery({
-        queryKey: ['login-history'],
-        queryFn: async () => (await api.get<LoginHistoryEntry[]>('/sessions/history')).data,
-    });
-}
-
 /** Each change alters what the status shows and adds a line to the history. */
 function useTwoFactorMutation<TResult, TVars>(fn: (vars: TVars) => Promise<TResult>) {
     const queryClient = useQueryClient();

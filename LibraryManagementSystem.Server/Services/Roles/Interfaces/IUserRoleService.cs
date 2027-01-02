@@ -1,5 +1,6 @@
 using LibraryManagementSystem.Server.Dtos.Auth;
 using LibraryManagementSystem.Server.Dtos.Roles;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Services.Roles.Interfaces
 {
@@ -29,5 +30,8 @@ namespace LibraryManagementSystem.Server.Services.Roles.Interfaces
 
         // Throws InvalidOperationException when deactivating the user would leave no active administrator.
         Task EnsureCanDeactivateAsync(string userId, CancellationToken cancellationToken = default);
+
+        // One page of the table, searched, filtered and sorted.
+        Task<PagedResult<UserRolesDto>> GetUserPageAsync(UserPageQuery query, CancellationToken cancellationToken = default);
     }
 }

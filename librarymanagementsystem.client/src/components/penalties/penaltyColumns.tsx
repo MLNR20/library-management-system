@@ -13,7 +13,6 @@ export const feeColumns = helper.columns([
     helper.accessor(fee => (fee.status === PenaltyFeeStatus.Cleared ? 'Cleared' : 'Unpaid'), {
         id: 'status',
         header: 'Status',
-        filterFn: 'equalsString',
         cell: info => (
             <span className={`badge ${info.getValue() === 'Cleared' ? 'badge-success' : 'badge-error'}`}>{info.getValue()}</span>
         ),
@@ -28,7 +27,7 @@ export const feeColumns = helper.columns([
 ]);
 
 export const feeStatusFilter = {
-    columnId: 'status',
+    id: 'status',
     label: 'Statuses',
     options: [
         { value: 'Unpaid', label: 'Unpaid' },

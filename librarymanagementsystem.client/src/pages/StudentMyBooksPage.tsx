@@ -177,7 +177,7 @@ export function StudentMyBooksPage() {
                                 Returned and cancelled reservations are kept here.
                             </EmptyState>
                         ) : (
-                            <HistoryTable reservations={past} />
+                            <HistoryTable />
                         )}
                     </div>
                 </div>
@@ -196,7 +196,6 @@ const historyColumns = helper.columns([
     helper.accessor(reservation => bookReservationStatusLabels[reservation.status], {
         id: 'status',
         header: 'Status',
-        filterFn: 'equalsString',
         cell: info => {
             const reservation = info.row.original;
             return (
@@ -216,23 +215,27 @@ const historyColumns = helper.columns([
 
 const historyFilters = [
     {
-        columnId: 'status',
+        id: 'status',
         label: 'Statuses',
-        options: [BookReservationStatus.Returned, BookReservationStatus.Cancelled].map(status => ({
-            label: bookReservationStatusLabels[status],
-            value: bookReservationStatusLabels[status],
+        // The server takes the status by its name.
+        options: (['Returned', 'Cancelled', 'ForReimbursement'] as const).map(name => ({
+            label: bookReservationStatusLabels[BookReservationStatus[name]],
+            value: name,
         })),
     },
 ];
 
-/** Past reservations (returned or cancelled), in the shared data table: searchable, sortable and read-only. */
-function HistoryTable({ reservations }: { reservations: BookReservation[] }) {
+const historySource = { queryKey: ['book-reservations'], url: '/book-reservations/page', params: { history: true } };
+
+/** Past reservations, in the shared data table: searchable, sortable and read-only. */
+function HistoryTable() {
     return (
         <DataTable
-            data={reservations}
+            source={historySource}
             columns={historyColumns}
             filters={historyFilters}
             searchPlaceholder="Search books..."
+            label="your history"
             initialPageSize={5}
             pageSizeOptions={[5, 10, 20]}
         />

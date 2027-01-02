@@ -5,6 +5,7 @@ using LibraryManagementSystem.Server.Models;
 using LibraryManagementSystem.Server.Repositories;
 using LibraryManagementSystem.Server.Services.Audit.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Services.Audit
 {

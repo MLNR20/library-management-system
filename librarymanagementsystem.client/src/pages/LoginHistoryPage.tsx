@@ -1,10 +1,8 @@
-import { useLoginHistory } from '../api/security.ts';
 import type { LoginHistoryEntry } from '../api/security.ts';
 import { describeDevice } from '../api/sessions.ts';
 import { DataTable } from '../components/data-table/DataTable.tsx';
 import { createDataTableColumnHelper } from '../components/data-table/tableConfig.ts';
 import { Page } from '../components/layout/Page.tsx';
-import { getErrorMessage } from '../lib/api.ts';
 
 const formatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -25,14 +23,13 @@ const actionLabels: Record<string, string> = {
 
 const helper = createDataTableColumnHelper<LoginHistoryEntry>();
 
-// Kept at module scope so the table gets stable columns. Dates sort on the ISO string and show formatted.
+// Kept at module scope so the table gets stable columns.
 const columns = helper.columns([
     helper.accessor('timestampUtc', { header: 'When', cell: info => formatter.format(new Date(info.getValue())) }),
     helper.accessor(entry => actionLabels[entry.action] ?? entry.action, { id: 'action', header: 'What happened' }),
     helper.accessor(entry => (entry.success ? 'Successful' : 'Failed'), {
         id: 'result',
         header: 'Result',
-        filterFn: 'equalsString',
         cell: info => (
             <span className={`badge ${info.getValue() === 'Successful' ? 'badge-success' : 'badge-error'}`}>{info.getValue()}</span>
         ),
@@ -44,38 +41,37 @@ const columns = helper.columns([
 
 const filters = [
     {
-        columnId: 'result',
+        id: 'success',
         label: 'Results',
         options: [
-            { value: 'Successful', label: 'Successful' },
-            { value: 'Failed', label: 'Failed' },
+            { value: 'true', label: 'Successful' },
+            { value: 'false', label: 'Failed' },
         ],
+    },
+    {
+        id: 'action',
+        label: 'Events',
+        options: Object.entries(actionLabels).map(([value, label]) => ({ value, label })),
     },
 ];
 
+const source = { queryKey: ['login-history'], url: '/sessions/history/page' };
+
 /** The signed-in user's own sign-ins and refused attempts. */
 export function LoginHistoryPage() {
-    const history = useLoginHistory();
-
     return (
         <Page
             title="Login history"
             description="Your recent sign-ins, including attempts that were refused. If one was not you, change your password."
         >
-            {history.isError ? (
-                <div role="alert" className="alert alert-error alert-soft">
-                    Could not load your login history: {getErrorMessage(history.error)}
-                </div>
-            ) : (
-                <DataTable
-                    data={history.data}
-                    columns={columns}
-                    filters={filters}
-                    searchPlaceholder="Search history..."
-                    isLoading={history.isLoading}
-                    emptyMessage="No sign-ins recorded yet."
-                />
-            )}
+            <DataTable
+                source={source}
+                columns={columns}
+                filters={filters}
+                searchPlaceholder="Search history..."
+                emptyMessage="No sign-ins recorded yet."
+                label="your login history"
+            />
         </Page>
     );
 }

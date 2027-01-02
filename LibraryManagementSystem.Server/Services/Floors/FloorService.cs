@@ -3,6 +3,9 @@ using LibraryManagementSystem.Server.Mapping;
 using LibraryManagementSystem.Server.Repositories;
 using LibraryManagementSystem.Server.Services.Floors.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using LibraryManagementSystem.Server.Dtos.Paging;
+using LibraryManagementSystem.Server.Services.Shared;
+using LibraryManagementSystem.Server.Models;
 
 namespace LibraryManagementSystem.Server.Services.Floors
 {
@@ -69,6 +72,27 @@ namespace LibraryManagementSystem.Server.Services.Floors
             await unitOfWork.SaveChangesAsync(cancellationToken);
 
             return true;
+        }
+
+        public Task<PagedResult<FloorDto>> GetPageAsync(FloorPageQuery query, CancellationToken cancellationToken = default)
+        {
+            var floors = unitOfWork.Floors.Query();
+
+            if (query.Wings is { } wings)
+            {
+                floors = floors.Where(f => f.Wings == wings);
+            }
+
+            if (query.Term is { } term)
+            {
+                floors = floors.Where(f => EF.Functions.Collate(f.Name, Paging.PlainCollation).ToLower().Contains(term));
+            }
+
+            var sorts = new ColumnSorts<Floor>(rows => rows.OrderBy(f => f.Name))
+                .Add("name", f => f.Name)
+                .Add("wings", f => f.Wings);
+
+            return floors.ToPageAsync(query, sorts, f => f.Id, FloorMapper.ToDto, cancellationToken);
         }
     }
 }

@@ -25,8 +25,6 @@ const fields: FormField<z.input<typeof languageSchema>>[] = [
     { name: 'code', label: 'Code', type: 'text', placeholder: 'e.g. en', description: 'Optional ISO 639-1 code.' },
 ];
 
-const isListed = (language: Language) => !language.isArchived;
-
 export function LanguagesPage() {
     return (
         <CrudPage
@@ -41,7 +39,6 @@ export function LanguagesPage() {
             toFormValues={language => ({ name: language.name, code: language.code ?? '' })}
             toRequest={values => ({ name: values.name, code: values.code || null })}
             itemLabel={language => language.name}
-            filterItems={isListed}
             deleteNote="If any book uses this language, it leaves this list but those books keep showing it."
         />
     );

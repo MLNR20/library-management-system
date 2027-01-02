@@ -3,6 +3,9 @@ using LibraryManagementSystem.Server.Mapping;
 using LibraryManagementSystem.Server.Repositories;
 using LibraryManagementSystem.Server.Services.Languages.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using LibraryManagementSystem.Server.Dtos.Paging;
+using LibraryManagementSystem.Server.Services.Shared;
+using LibraryManagementSystem.Server.Models;
 
 namespace LibraryManagementSystem.Server.Services.Languages
 {
@@ -79,6 +82,24 @@ namespace LibraryManagementSystem.Server.Services.Languages
             await unitOfWork.SaveChangesAsync(cancellationToken);
 
             return true;
+        }
+
+        public Task<PagedResult<LanguageDto>> GetPageAsync(PageQuery query, CancellationToken cancellationToken = default)
+        {
+            var languages = unitOfWork.Languages.Query().Where(l => !l.IsArchived);
+
+            if (query.Term is { } term)
+            {
+                languages = languages.Where(l =>
+                    EF.Functions.Collate(l.Name, Paging.PlainCollation).ToLower().Contains(term)
+                    || (l.Code != null && l.Code.ToLower().Contains(term)));
+            }
+
+            var sorts = new ColumnSorts<Language>(rows => rows.OrderBy(l => l.Name))
+                .Add("name", l => l.Name)
+                .Add("code", l => l.Code ?? "");
+
+            return languages.ToPageAsync(query, sorts, l => l.Id, LanguageMapper.ToDto, cancellationToken);
         }
     }
 }

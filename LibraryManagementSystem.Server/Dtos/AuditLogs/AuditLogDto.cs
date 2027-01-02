@@ -12,8 +12,6 @@ namespace LibraryManagementSystem.Server.Dtos.AuditLogs
         string? Target,
         string? Details);
 
-    public record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
-
     // Bound from the query string; every filter is optional.
     public class AuditLogQuery
     {

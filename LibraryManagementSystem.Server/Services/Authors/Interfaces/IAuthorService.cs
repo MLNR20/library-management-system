@@ -1,4 +1,5 @@
 using LibraryManagementSystem.Server.Dtos.Authors;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Services.Authors.Interfaces
 {
@@ -15,5 +16,8 @@ namespace LibraryManagementSystem.Server.Services.Authors.Interfaces
 
         // Returns false when the author does not exist.
         Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
+
+        // One page of the table, searched, filtered and sorted.
+        Task<PagedResult<AuthorDto>> GetPageAsync(PageQuery query, CancellationToken cancellationToken = default);
     }
 }

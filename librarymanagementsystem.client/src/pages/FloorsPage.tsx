@@ -33,6 +33,17 @@ const fields: FormField<FloorFormInput>[] = [
     },
 ];
 
+const filters = [
+    {
+        id: 'wings',
+        label: 'Wing counts',
+        options: [
+            { value: '2', label: '2 wings' },
+            { value: '4', label: '4 wings' },
+        ],
+    },
+];
+
 export function FloorsPage() {
     return (
         <CrudPage
@@ -41,6 +52,7 @@ export function FloorsPage() {
             description="The floors of the library. A floor with shelves or sections cannot be deleted."
             hooks={floorHooks}
             columns={columns}
+            filters={filters}
             schema={floorSchema}
             fields={fields}
             newDefaults={{ name: '', wings: '4' }}

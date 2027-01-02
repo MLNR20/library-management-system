@@ -1,44 +1,87 @@
 import { useTable } from '@tanstack/react-table';
-import type { RowData } from '@tanstack/react-table';
+import type { ColumnFiltersState, PaginationState, RowData, SortingState, Updater } from '@tanstack/react-table';
+import { useCallback, useState } from 'react';
+import { getErrorMessage } from '../../lib/api.ts';
 import { SearchInput } from '../ui/SearchInput.tsx';
 import { DataTablePagination } from './DataTablePagination.tsx';
 import { dataTableFeatures } from './tableConfig.ts';
 import type { DataTableColumn, DataTableFilter } from './tableConfig.ts';
+import { usePagedRows } from './usePagedRows.ts';
+import type { DataTableSource } from './usePagedRows.ts';
 
 interface DataTableProps<TData extends RowData> {
-    /** Keep this array referentially stable (state, memo or query data). */
-    data: TData[] | undefined;
-    /** Keep this array referentially stable too (module scope or useMemo). */
+    /** Where the rows come from, a page at a time. */
+    source: DataTableSource;
+    /** Keep this array referentially stable (module scope or useMemo). A sortable column's id is what the server sorts by. */
     columns: DataTableColumn<TData>[];
     filters?: DataTableFilter[];
     searchPlaceholder?: string;
     pageSizeOptions?: number[];
     initialPageSize?: number;
-    isLoading?: boolean;
     emptyMessage?: string;
+    /** Names the rows when they cannot be loaded: "Could not load {label}". */
+    label?: string;
 }
 
 const emptyRows: never[] = [];
 
 export function DataTable<TData extends RowData>({
-    data,
+    source,
     columns,
     filters = [],
     searchPlaceholder = 'Search...',
     pageSizeOptions = [5, 10, 20, 50],
     initialPageSize = 10,
-    isLoading = false,
     emptyMessage = 'No results found.',
+    label = 'the list',
 }: DataTableProps<TData>) {
+    const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: initialPageSize });
+    const [sorting, setSorting] = useState<SortingState>([]);
+    const [globalFilter, setGlobalFilter] = useState('');
+    const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+
+    // A new search, filter or sort order starts again from the first page.
+    const toFirstPage = useCallback(() => setPagination(current => ({ ...current, pageIndex: 0 })), []);
+    const search = useCallback(
+        (value: string) => {
+            setGlobalFilter(value);
+            toFirstPage();
+        },
+        [toFirstPage],
+    );
+
+    const query = usePagedRows<TData>(source, { pagination, sorting, search: globalFilter, filters: columnFilters });
+    const total = query.data?.total;
+
+    // Deleting the last row of the last page would leave it empty.
+    if (total !== undefined && !query.isPlaceholderData && pagination.pageIndex > 0 && pagination.pageIndex * pagination.pageSize >= total) {
+        setPagination({ ...pagination, pageIndex: Math.max(0, Math.ceil(total / pagination.pageSize) - 1) });
+    }
+
     const table = useTable({
         features: dataTableFeatures,
         columns,
-        data: data ?? emptyRows,
-        globalFilterFn: 'includesString',
-        initialState: { pagination: { pageIndex: 0, pageSize: initialPageSize } },
+        data: query.data?.items ?? emptyRows,
+        rowCount: total ?? 0,
+        // The server has already done all three to the rows it sends.
+        manualPagination: true,
+        manualSorting: true,
+        manualFiltering: true,
+        enableMultiSort: false,
+        state: { pagination, sorting, globalFilter, columnFilters },
+        onPaginationChange: setPagination,
+        onSortingChange: (updater: Updater<SortingState>) => {
+            setSorting(updater);
+            toFirstPage();
+        },
+        onColumnFiltersChange: (updater: Updater<ColumnFiltersState>) => {
+            setColumnFilters(updater);
+            toFirstPage();
+        },
     });
 
-    const { pagination, globalFilter, columnFilters } = table.state;
+    const setFilter = (id: string, value: string) =>
+        table.setColumnFilters(current => [...current.filter(filter => filter.id !== id), ...(value ? [{ id, value }] : [])]);
     const hasActiveFilters = Boolean(globalFilter) || columnFilters.length > 0;
     const columnCount = table.getAllLeafColumns().length;
 
@@ -46,19 +89,15 @@ export function DataTable<TData extends RowData>({
         <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                 <div className="sm:max-w-sm sm:flex-1">
-                    <SearchInput
-                        value={(globalFilter as string | undefined) ?? ''}
-                        onChange={value => table.setGlobalFilter(value || undefined)}
-                        placeholder={searchPlaceholder}
-                    />
+                    <SearchInput value={globalFilter} onChange={search} placeholder={searchPlaceholder} />
                 </div>
                 {filters.map(filter => (
                     <select
-                        key={filter.columnId}
+                        key={filter.id}
                         className="select w-full sm:w-48"
                         aria-label={filter.label}
-                        value={(table.getColumn(filter.columnId)?.getFilterValue() as string | undefined) ?? ''}
-                        onChange={e => table.getColumn(filter.columnId)?.setFilterValue(e.target.value || undefined)}
+                        value={(columnFilters.find(active => active.id === filter.id)?.value as string | undefined) ?? ''}
+                        onChange={e => setFilter(filter.id, e.target.value)}
                     >
                         <option value="">All {filter.label.toLowerCase()}</option>
                         {filter.options.map(option => (
@@ -72,8 +111,8 @@ export function DataTable<TData extends RowData>({
                     <button
                         className="btn btn-ghost"
                         onClick={() => {
-                            table.resetGlobalFilter(true);
-                            table.resetColumnFilters(true);
+                            search('');
+                            table.setColumnFilters([]);
                         }}
                     >
                         Clear filters
@@ -81,9 +120,24 @@ export function DataTable<TData extends RowData>({
                 )}
             </div>
 
+            {query.isError && (
+                <div role="alert" className="alert alert-error alert-soft">
+                    <span>
+                        Could not load {label}: {getErrorMessage(query.error)}
+                    </span>
+                    <button className="btn btn-sm" onClick={() => query.refetch()}>
+                        Retry
+                    </button>
+                </div>
+            )}
+
             {/* The calendars' border colour on the frame and on the row lines. */}
             {/* On phones each row becomes a card of labelled lines, and the header turns into a row of sort buttons. */}
-            <div className="overflow-x-auto rounded-box border border-base-content/15 bg-base-100">
+            <div
+                // Dimmed while the rows on screen are the previous ones.
+                className={`overflow-x-auto rounded-box border border-base-content/15 bg-base-100 transition-opacity ${query.isPlaceholderData ? 'opacity-60' : ''}`}
+                aria-busy={query.isFetching}
+            >
                 <table className="table max-sm:block [&_tr]:border-base-content/15">
                     {/* The same light gray as the calendars' weekday row. */}
                     <thead className="bg-base-200 max-sm:block">
@@ -120,7 +174,7 @@ export function DataTable<TData extends RowData>({
                         ))}
                     </thead>
                     <tbody className="max-sm:block max-sm:[&_td]:block max-sm:[&_tr]:block">
-                        {isLoading ? (
+                        {query.isPending ? (
                             Array.from({ length: Math.min(pagination.pageSize, 5) }, (_, i) => (
                                 <tr key={i} aria-hidden="true">
                                     <td colSpan={columnCount}>
@@ -128,7 +182,7 @@ export function DataTable<TData extends RowData>({
                                     </td>
                                 </tr>
                             ))
-                        ) : table.getRowModel().rows.length === 0 ? (
+                        ) : query.isError && !query.data ? null : table.getRowModel().rows.length === 0 ? (
                             <tr>
                                 <td colSpan={columnCount} className="py-10 text-center opacity-70">
                                     {hasActiveFilters ? 'No results match your search or filters.' : emptyMessage}

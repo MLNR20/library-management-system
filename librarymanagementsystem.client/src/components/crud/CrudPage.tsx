@@ -32,8 +32,8 @@ interface CrudPageProps<TDto extends { id: string }, TRequest, TSchema extends z
     toRequest: (values: z.output<TSchema>, edited?: TDto) => TRequest;
     /** Short name of an item, shown in the delete confirmation. */
     itemLabel: (item: TDto) => string;
-    /** Show only the items that pass, for a page that manages one kind of a shared resource. Must be stable. */
-    filterItems?: (item: TDto) => boolean;
+    /** Sent with every request, for a page that manages one kind of a shared resource. */
+    tableParams?: Record<string, string | boolean>;
     /** Extra sentence in the delete confirmation, for what deleting does here. */
     deleteNote?: string;
 }
@@ -58,11 +58,9 @@ export function CrudPage<
     toFormValues,
     toRequest,
     itemLabel,
-    filterItems,
+    tableParams,
     deleteNote,
 }: CrudPageProps<TDto, TRequest, TSchema>) {
-    const list = hooks.useList();
-    const items = useMemo(() => (filterItems && list.data ? list.data.filter(filterItems) : list.data), [list.data, filterItems]);
     const create = hooks.useCreate();
     const update = hooks.useUpdate();
     const remove = hooks.useRemove();
@@ -154,23 +152,14 @@ export function CrudPage<
                 </button>
             }
         >
-            {list.isError ? (
-                <div role="alert" className="alert alert-error alert-soft">
-                    <span>Could not load {title.toLowerCase()}: {getErrorMessage(list.error)}</span>
-                    <button className="btn btn-sm" onClick={() => list.refetch()}>
-                        Retry
-                    </button>
-                </div>
-            ) : (
-                <DataTable
-                    data={items}
-                    columns={tableColumns}
-                    filters={filters}
-                    searchPlaceholder={searchPlaceholder ?? `Search ${title.toLowerCase()}...`}
-                    isLoading={list.isLoading}
-                    emptyMessage={`No ${title.toLowerCase()} yet.`}
-                />
-            )}
+            <DataTable
+                source={{ queryKey: [hooks.resource], url: `/${hooks.resource}/page`, params: tableParams }}
+                columns={tableColumns}
+                filters={filters}
+                searchPlaceholder={searchPlaceholder ?? `Search ${title.toLowerCase()}...`}
+                emptyMessage={`No ${title.toLowerCase()} yet.`}
+                label={title.toLowerCase()}
+            />
 
             <Modal open={editing !== null} title={isEdit ? `Edit ${singular}` : `Add ${singular}`} onClose={closeForm}>
                 <FormBuilder

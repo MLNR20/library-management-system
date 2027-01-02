@@ -2,8 +2,9 @@ import { useMemo } from 'react';
 import { z } from 'zod';
 import { CrudPage } from '../components/crud/CrudPage.tsx';
 import { createDataTableColumnHelper } from '../components/data-table/tableConfig.ts';
+import type { DataTableFilter } from '../components/data-table/tableConfig.ts';
 import type { FormField } from '../components/form/FormBuilder.tsx';
-import { rowHooks, shelfHooks } from '../api/resources.ts';
+import { floorHooks, rowHooks, shelfHooks } from '../api/resources.ts';
 import type { Row } from '../api/resources.ts';
 
 const helper = createDataTableColumnHelper<Row>();
@@ -20,6 +21,7 @@ const rowSchema = z.object({
 type RowFormInput = z.input<typeof rowSchema>;
 
 export function RowsPage() {
+    const floors = floorHooks.useList().data;
     const shelves = shelfHooks.useList().data;
 
     const fields = useMemo<FormField<RowFormInput>[]>(
@@ -36,8 +38,17 @@ export function RowsPage() {
         [shelves],
     );
 
+    const filters = useMemo<DataTableFilter[]>(
+        () => [
+            { id: 'floorId', label: 'Floors', options: (floors ?? []).map(f => ({ value: f.id, label: f.name })) },
+            { id: 'shelfId', label: 'Shelves', options: (shelves ?? []).map(s => ({ value: s.id, label: `${s.floorName} › ${s.name}` })) },
+        ],
+        [floors, shelves],
+    );
+
     return (
         <CrudPage
+            filters={filters}
             title="Rows"
             singular="row"
             description="Rows on a shelf, where books are placed. A row with books cannot be deleted."

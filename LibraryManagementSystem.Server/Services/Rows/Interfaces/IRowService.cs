@@ -1,4 +1,5 @@
 using LibraryManagementSystem.Server.Dtos.Rows;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Services.Rows.Interfaces
 {
@@ -16,5 +17,8 @@ namespace LibraryManagementSystem.Server.Services.Rows.Interfaces
 
         // Returns false when the row does not exist; throws InvalidOperationException while books are shelved in it.
         Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
+
+        // One page of the table, searched, filtered and sorted.
+        Task<PagedResult<RowDto>> GetPageAsync(RowPageQuery query, CancellationToken cancellationToken = default);
     }
 }

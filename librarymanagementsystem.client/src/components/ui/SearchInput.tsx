@@ -49,6 +49,7 @@ export function SearchInput({
             </svg>
             <input
                 type="search"
+                maxLength={100}
                 value={draft}
                 onChange={e => setDraft(e.target.value)}
                 placeholder={placeholder}

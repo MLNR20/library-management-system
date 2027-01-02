@@ -1,6 +1,7 @@
 using LibraryManagementSystem.Server.Dtos.BookReservations;
 using LibraryManagementSystem.Server.Dtos.Borrowings;
 using LibraryManagementSystem.Server.Models;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Services.BookReservations.Interfaces
 {
@@ -21,5 +22,8 @@ namespace LibraryManagementSystem.Server.Services.BookReservations.Interfaces
         // The student collects the held book, which opens the loan. The loan comes back too so it can be pushed live.
         Task<(BookReservationDto Reservation, BorrowingDto Borrowing)?> CollectAsync(
             Guid id, string requesterId, bool isStaff, CancellationToken cancellationToken = default);
+
+        // One page of the table, searched, filtered and sorted.
+        Task<PagedResult<BookReservationDto>> GetPageAsync(string requesterId, bool isStaff, BookReservationPageQuery query, CancellationToken cancellationToken = default);
     }
 }

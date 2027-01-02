@@ -24,6 +24,14 @@ export interface PenaltyFee {
     remarks: string | null;
 }
 
+/** The staff table and the readers' tables, a page at a time. `mine` is as for usePenaltyFees. */
+export const penaltyFeePages = (mine = false) => ({
+    queryKey: ['penalty-fees'],
+    url: '/penalty-fees/page',
+    params: { mine },
+    refetchInterval: 30 * 1000,
+});
+
 /** Students get their own fees; librarians and administrators get everyone's unless `mine` is set. */
 export function usePenaltyFees(mine = false) {
     return useQuery({
