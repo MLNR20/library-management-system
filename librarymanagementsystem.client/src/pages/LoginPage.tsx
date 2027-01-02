@@ -2,8 +2,10 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { z } from 'zod';
 import { homePathFor } from '../auth/homePath.ts';
+import { TwoFactorRequiredError } from '../auth/twoFactor.ts';
 import { useAuth } from '../auth/useAuth.ts';
 import { SocialSignIn } from '../components/auth/SocialSignIn.tsx';
+import { TwoFactorDialog } from '../components/auth/TwoFactorDialog.tsx';
 import { FormBuilder } from '../components/form/FormBuilder.tsx';
 import type { FormField } from '../components/form/FormBuilder.tsx';
 import { AuthLayout } from '../components/layout/AuthLayout.tsx';
@@ -35,6 +37,7 @@ export function LoginPage() {
     const navigate = useNavigate();
     const location = useLocation();
     const [formError, setFormError] = useState<string>();
+    const [challenge, setChallenge] = useState<TwoFactorRequiredError>();
 
     // RequireAuth leaves the page the user was heading to in the location state; without one, go to the role's home.
     const from = (location.state as { from?: string } | null)?.from;
@@ -65,11 +68,17 @@ export function LoginPage() {
                         const session = await login(values);
                         navigate(from ?? homePathFor(session.roles), { replace: true });
                     } catch (error) {
-                        setFormError(getErrorMessage(error));
+                        if (error instanceof TwoFactorRequiredError) setChallenge(error);
+                        else setFormError(getErrorMessage(error));
                     }
                 }}
             />
             <SocialSignIn onError={setFormError} redirectTo={from} />
+            <TwoFactorDialog
+                challenge={challenge}
+                onClose={() => setChallenge(undefined)}
+                onSignedIn={session => navigate(from ?? homePathFor(session.roles), { replace: true })}
+            />
         </AuthLayout>
     );
 }

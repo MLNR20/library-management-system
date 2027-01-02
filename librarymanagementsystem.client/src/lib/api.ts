@@ -1,12 +1,19 @@
 import axios from 'axios';
 import type { InternalAxiosRequestConfig } from 'axios';
-import { clearSession, getAccessToken, loadSession, saveSession } from './authStorage.ts';
+import { clearSession, loadSession, saveSession } from './authStorage.ts';
 import type { AuthSession } from './authStorage.ts';
 
 // Defaults to the same-origin /api path, which the Vite dev server proxies to the ASP.NET backend.
+export const apiRoot: string = import.meta.env.VITE_API_BASE_URL ?? '/api';
+
+/** Every REST call goes to this version of the API. The SignalR hub sits at the root and has no version. */
+export const apiVersion = 'v1';
+
 export const api = axios.create({
-    baseURL: import.meta.env.VITE_API_BASE_URL ?? '/api',
+    baseURL: `${apiRoot}/${apiVersion}`,
     headers: { 'Content-Type': 'application/json' },
+    // Sends and accepts the sign-in cookies, on signing in and on every call after it.
+    withCredentials: true,
 });
 
 let onUnauthorized: (() => void) | undefined;
@@ -26,7 +33,7 @@ export function setSessionRefreshedHandler(handler: ((session: AuthSession) => v
 let refreshing: Promise<AuthSession | null> | null = null;
 
 /**
- * Trades the refresh token for a new session. Resolves null when the server says the session is over (sign in again) and
+ * Trades the refresh cookie for a new session. Resolves null when the server says the session is over (sign in again) and
  * throws when the server cannot be reached (stay signed in and try later). Concurrent callers share one request, because a
  * refresh token works only once.
  */
@@ -43,18 +50,19 @@ async function doRefresh(): Promise<AuthSession | null> {
 
     try {
         // A plain axios call: this must not run through the interceptors below, or a failed refresh would try to refresh.
-        const { data } = await axios.post<AuthSession>(`${api.defaults.baseURL}/auth/refresh`, { refreshToken: current.refreshToken });
+        const { data } = await axios.post<AuthSession>(`${api.defaults.baseURL}/auth/refresh`, null, { withCredentials: true });
         saveSession(data);
         onSessionRefreshed?.(data);
         return data;
     } catch (error) {
         if (axios.isAxiosError(error) && error.response) {
-            // Another tab may have refreshed first and stored the newer token; use that one instead of giving up. When
-            // both asked at the same moment its answer can land just after this refusal, so wait a little for it.
+            // Another tab may have refreshed first, which gave this browser newer cookies; carry on with its session
+            // instead of giving up. When both asked at the same moment its answer can land just after this refusal, so wait
+            // a little for it.
             for (let attempt = 0; attempt < 5; attempt += 1) {
                 const latest = loadSession();
                 if (!latest) return null;
-                if (latest.refreshToken !== current.refreshToken) {
+                if (latest.expiresAtUtc !== current.expiresAtUtc) {
                     onSessionRefreshed?.(latest);
                     return latest;
                 }
@@ -65,12 +73,6 @@ async function doRefresh(): Promise<AuthSession | null> {
         throw error;
     }
 }
-
-api.interceptors.request.use(config => {
-    const token = getAccessToken();
-    if (token) config.headers.Authorization = `Bearer ${token}`;
-    return config;
-});
 
 api.interceptors.response.use(
     response => response,
@@ -84,10 +86,7 @@ api.interceptors.response.use(
                 config._retried = true;
                 try {
                     const next = await refreshSession();
-                    if (next) {
-                        config.headers.Authorization = `Bearer ${next.accessToken}`;
-                        return api(config);
-                    }
+                    if (next) return api(config);
                 } catch {
                     // The server cannot be reached: report the original failure and keep the session.
                     return Promise.reject(error);

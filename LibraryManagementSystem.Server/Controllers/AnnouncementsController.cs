@@ -1,17 +1,25 @@
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Announcements;
 using LibraryManagementSystem.Server.Services.Announcements.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Controllers
 {
     // Every action needs a valid JWT (anonymous callers get 401) except GET latest.
     [ApiController]
     [Authorize]
-    [Route("api/announcements")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/announcements")]
     public class AnnouncementsController(IAnnouncementService announcements) : ControllerBase
     {
+        [HttpGet("page")]
+        public async Task<ActionResult<PagedResult<AnnouncementDto>>> GetPage(
+            [FromQuery] AnnouncementPageQuery query, CancellationToken cancellationToken) =>
+            Ok(await announcements.GetPageAsync(query, cancellationToken));
+
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<AnnouncementDto>>> GetAll(CancellationToken cancellationToken) =>
             Ok(await announcements.GetAllAsync(cancellationToken));

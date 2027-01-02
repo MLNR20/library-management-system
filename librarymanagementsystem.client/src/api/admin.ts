@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { api } from '../lib/api.ts';
 import type { AuthUser } from '../lib/authStorage.ts';
 import { createCrudHooks } from '../lib/crud.ts';
+import type { PagedResult } from '../lib/paging.ts';
 
 // Mirrors the Dtos in LibraryManagementSystem.Server (Roles, AuditLogs). Every endpoint here is administrator-only.
 
@@ -22,13 +23,6 @@ export const roleHooks = createCrudHooks<Role, RoleRequest>('roles');
 export interface UserWithRoles {
     user: AuthUser & { isActive: boolean };
     roles: string[];
-}
-
-export function useUsers() {
-    return useQuery({
-        queryKey: ['users'],
-        queryFn: async () => (await api.get<UserWithRoles[]>('/users')).data,
-    });
 }
 
 /** Replaces all of a user's roles; the server refuses to remove the last administrator. */
@@ -64,13 +58,6 @@ export interface AuditLog {
     userAgent: string | null;
     target: string | null;
     details: string | null;
-}
-
-export interface PagedResult<T> {
-    items: T[];
-    total: number;
-    page: number;
-    pageSize: number;
 }
 
 export interface AuditLogFilters {

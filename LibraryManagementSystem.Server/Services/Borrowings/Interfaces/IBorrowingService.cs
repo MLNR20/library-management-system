@@ -1,4 +1,6 @@
 using LibraryManagementSystem.Server.Dtos.Borrowings;
+using LibraryManagementSystem.Server.Dtos.Penalties;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Services.Borrowings.Interfaces
 {
@@ -25,6 +27,15 @@ namespace LibraryManagementSystem.Server.Services.Borrowings.Interfaces
         Task<BorrowingDto?> ApproveReturnAsync(Guid id, string approverName, CancellationToken cancellationToken = default);
 
         // Recalculates the penalty of every open overdue loan and returns the ones whose amount changed.
+        // Records that a book marked lost or damaged came back in good condition. Null when there is no such loan.
+        Task<BorrowingDto?> ReturnFoundAsync(Guid id, string approverName, CancellationToken cancellationToken = default);
+
+        // Closes a loan of a lost or damaged book and issues the borrower a penalty fee. Null when there is no such loan.
+        Task<BorrowingDto?> CloseForReimbursementAsync(Guid id, ChargeLoanRequest request, CancellationToken cancellationToken = default);
+
         Task<IReadOnlyList<BorrowingDto>> RefreshPenaltiesAsync(CancellationToken cancellationToken = default);
+
+        // One page of the table, searched, filtered and sorted.
+        Task<PagedResult<BorrowingDto>> GetPageAsync(string requesterId, bool allUsers, LoanPageQuery query, CancellationToken cancellationToken = default);
     }
 }

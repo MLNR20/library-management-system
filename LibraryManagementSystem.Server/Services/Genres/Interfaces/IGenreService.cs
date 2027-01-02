@@ -1,4 +1,5 @@
 using LibraryManagementSystem.Server.Dtos.Genres;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Services.Genres.Interfaces
 {
@@ -15,5 +16,8 @@ namespace LibraryManagementSystem.Server.Services.Genres.Interfaces
 
         // Returns false when the genre does not exist; throws InvalidOperationException while books still use it.
         Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
+
+        // One page of the table, searched, filtered and sorted.
+        Task<PagedResult<GenreDto>> GetPageAsync(PageQuery query, CancellationToken cancellationToken = default);
     }
 }

@@ -5,6 +5,8 @@ using LibraryManagementSystem.Server.Repositories;
 using LibraryManagementSystem.Server.Services.Books.Interfaces;
 using LibraryManagementSystem.Server.Services.News.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using LibraryManagementSystem.Server.Dtos.Paging;
+using LibraryManagementSystem.Server.Services.Shared;
 
 namespace LibraryManagementSystem.Server.Services.Books
 {
@@ -89,6 +91,9 @@ namespace LibraryManagementSystem.Server.Services.Books
                 return false;
             }
 
+            // A borrow or reservation made after this check changes the book's RowVersion, so the delete then fails as a 409.
+            await new BookDeletionValidator(unitOfWork).EnsureCanDeleteAsync(book, cancellationToken);
+
             // The AuthorBook / BookLanguage join rows are removed by the database cascade.
             unitOfWork.Books.Remove(book);
             await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -138,12 +143,14 @@ namespace LibraryManagementSystem.Server.Services.Books
                 .Where(a => authorIds.Contains(a.Id))
                 .ToListAsync(cancellationToken);
             EnsureAllFound("Author", authorIds, authors.Select(a => a.Id));
+            EnsureNotNewlyArchived("Author", authors.Where(a => a.IsArchived && book.Authors.All(x => x.Id != a.Id)).Select(a => a.Name));
 
             var languageIds = request.LanguageIds.Distinct().ToList();
             var languages = await unitOfWork.Languages.Query(asNoTracking: false)
                 .Where(l => languageIds.Contains(l.Id))
                 .ToListAsync(cancellationToken);
             EnsureAllFound("Language", languageIds, languages.Select(l => l.Id));
+            EnsureNotNewlyArchived("Language", languages.Where(l => l.IsArchived && book.Languages.All(x => x.Id != l.Id)).Select(l => l.Name));
 
             var rowIds = request.RowIds.Distinct().ToList();
             // Shelf and Floor are loaded so the returned DTO can show the full location.
@@ -172,6 +179,15 @@ namespace LibraryManagementSystem.Server.Services.Books
             }
         }
 
+        // A book that already had a deleted author or language keeps it; no other book can be given it.
+        private static void EnsureNotNewlyArchived(string kind, IEnumerable<string> names)
+        {
+            if (names.FirstOrDefault() is { } name)
+            {
+                throw new KeyNotFoundException($"{kind} '{name}' has been deleted and cannot be added to a book.");
+            }
+        }
+
         private static void EnsureAllFound(string name, IEnumerable<Guid> requested, IEnumerable<Guid> found)
         {
             var missing = requested.Except(found).ToList();
@@ -179,6 +195,51 @@ namespace LibraryManagementSystem.Server.Services.Books
             {
                 throw new KeyNotFoundException($"{name} not found: {string.Join(", ", missing)}.");
             }
+        }
+
+        public Task<PagedResult<BookDto>> GetPageAsync(BookPageQuery query, CancellationToken cancellationToken = default)
+        {
+            var books = WithRelations(unitOfWork.Books.Query());
+
+            if (query.GenreId is { } genreId)
+            {
+                books = books.Where(b => b.GenreId == genreId);
+            }
+
+            if (query.Status is { } status)
+            {
+                books = books.Where(b => b.Status == status);
+            }
+
+            if (query.Term is { } term)
+            {
+                var statuses = Enum.GetValues<BookStatus>()
+                    .Where(s => (s == BookStatus.ReturnPending ? "return pending" : s.ToString().ToLowerInvariant()).Contains(term))
+                    .ToList();
+
+                books = books.Where(b =>
+                    b.Title.ToLower().Contains(term)
+                    || EF.Functions.Collate(b.Isbn, Paging.PlainCollation).ToLower().Contains(term)
+                    || EF.Functions.Collate(b.Genre.Name, Paging.PlainCollation).ToLower().Contains(term)
+                    || b.Authors.Any(a => a.Name.ToLower().Contains(term))
+                    || b.Rows.Any(r =>
+                        EF.Functions.Collate(r.Name, Paging.PlainCollation).ToLower().Contains(term)
+                        || EF.Functions.Collate(r.Shelf.Name, Paging.PlainCollation).ToLower().Contains(term)
+                        || EF.Functions.Collate(r.Shelf.Floor.Name, Paging.PlainCollation).ToLower().Contains(term))
+                    || statuses.Contains(b.Status));
+            }
+
+            var sorts = new ColumnSorts<Book>(rows => rows.OrderBy(b => b.Title))
+                .Add("title", b => b.Title)
+                .Add("authors", b => b.Authors.Min(a => a.Name))
+                .Add("genreName", b => b.Genre.Name)
+                .Add("isbn", b => b.Isbn)
+                .Add("status", b => b.Status)
+                .Add("location", b => b.Rows.Min(r => r.Shelf.Floor.Name + " " + r.Shelf.Name + " " + r.Name))
+                .Add("pages", b => b.Pages)
+                .Add("dateAcquired", b => b.DateAcquired);
+
+            return books.ToPageAsync(query, sorts, b => b.Id, BookMapper.ToDto, cancellationToken);
         }
     }
 }

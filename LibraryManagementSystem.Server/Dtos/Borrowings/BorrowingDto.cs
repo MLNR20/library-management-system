@@ -30,7 +30,8 @@ namespace LibraryManagementSystem.Server.Dtos.Borrowings
         ReturnRequested,
         Returned,
         Lost,
-        Damaged
+        Damaged,
+        ForReimbursement
     }
 
     public enum BorrowingFilter

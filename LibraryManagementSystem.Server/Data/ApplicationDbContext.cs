@@ -29,6 +29,7 @@ namespace LibraryManagementSystem.Server.Data
         public DbSet<ClockEntry> ClockEntries => Set<ClockEntry>();
         public DbSet<Borrowing> Borrowings => Set<Borrowing>();
         public DbSet<BookReservation> BookReservations => Set<BookReservation>();
+        public DbSet<PenaltyFee> PenaltyFees => Set<PenaltyFee>();
         public DbSet<Contact> Contacts => Set<Contact>();
         public DbSet<Notification> Notifications => Set<Notification>();
         public DbSet<UserSession> UserSessions => Set<UserSession>();
@@ -220,6 +221,19 @@ namespace LibraryManagementSystem.Server.Data
                 reservation.HasIndex(r => new { r.UserId, r.IdempotencyKey }).IsUnique().HasFilter("\"IdempotencyKey\" IS NOT NULL");
                 reservation.HasOne(r => r.Section).WithMany().HasForeignKey(r => r.SectionId).OnDelete(DeleteBehavior.Restrict);
                 reservation.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // What borrowers owe for lost or damaged books: one per loan, and history like the loan itself.
+            builder.Entity<PenaltyFee>(fee =>
+            {
+                fee.Property(f => f.PenaltyAmount).HasPrecision(18, 2);
+                fee.Property(f => f.Status).HasConversion<string>().HasMaxLength(20);
+                fee.HasIndex(f => f.BorrowingId).IsUnique();
+                fee.HasIndex(f => new { f.UserId, f.Status });
+                fee.HasOne(f => f.Book).WithMany().HasForeignKey(f => f.BookId).OnDelete(DeleteBehavior.Restrict);
+                fee.HasOne(f => f.User).WithMany().HasForeignKey(f => f.UserId).OnDelete(DeleteBehavior.Restrict);
+                fee.HasOne(f => f.ClearedBy).WithMany().HasForeignKey(f => f.ClearedById).OnDelete(DeleteBehavior.Restrict);
+                fee.HasOne(f => f.Borrowing).WithMany().HasForeignKey(f => f.BorrowingId).OnDelete(DeleteBehavior.Restrict);
             });
 
             // Two contacts cannot share an email address; listings sort by name.

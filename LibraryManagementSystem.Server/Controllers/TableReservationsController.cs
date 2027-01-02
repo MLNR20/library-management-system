@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Reservations;
 using LibraryManagementSystem.Server.Models;
 using LibraryManagementSystem.Server.Services.Reservations.Interfaces;
@@ -12,7 +13,8 @@ namespace LibraryManagementSystem.Server.Controllers
     // What a request may be for (active table, future slot, no clash on approval) is enforced by TableReservation.
     [ApiController]
     [Authorize]
-    [Route("api/table-reservations")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/table-reservations")]
     public class TableReservationsController(ITableReservationService reservations) : ControllerBase
     {
         private const string IdempotencyKeyHeader = "Idempotency-Key";

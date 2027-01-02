@@ -28,10 +28,14 @@ import { StudentBooksPage } from './pages/StudentBooksPage.tsx';
 import { StudentMyBooksPage } from './pages/StudentMyBooksPage.tsx';
 import { StudentLoanBalancePage } from './pages/StudentLoanBalancePage.tsx';
 import { BookReturnsPage } from './pages/BookReturnsPage.tsx';
+import { PenaltyFeesPage } from './pages/PenaltyFeesPage.tsx';
 import { DueLoansPage } from './pages/DueLoansPage.tsx';
 import { StudentTablesPage } from './pages/StudentTablesPage.tsx';
 import { StudentRoomsPage } from './pages/StudentRoomsPage.tsx';
 import { SessionsPage } from './pages/SessionsPage.tsx';
+import { LoginHistoryPage } from './pages/LoginHistoryPage.tsx';
+import { ProfilePage } from './pages/ProfilePage.tsx';
+import { StudentPenaltiesPage } from './pages/StudentPenaltiesPage.tsx';
 import { ReservationsPage } from './pages/ReservationsPage.tsx';
 import { RoomReservationsPage } from './pages/RoomReservationsPage.tsx';
 import { RoomCalendarPage } from './pages/RoomCalendarPage.tsx';
@@ -69,6 +73,9 @@ const routes: RouteObject[] = [
                     { path: 'tables', element: <StudentTablesPage /> },
                     { path: 'rooms', element: <StudentRoomsPage /> },
                     { path: 'sessions', element: <SessionsPage /> },
+                    { path: 'penalties', element: <StudentPenaltiesPage /> },
+                    { path: 'login-history', element: <LoginHistoryPage /> },
+                    { path: 'profile', element: <ProfilePage /> },
                     {
                         path: 'map',
                         lazy: async () => ({ Component: (await import('./pages/StudentMapPage.tsx')).StudentMapPage }),
@@ -85,6 +92,8 @@ const routes: RouteObject[] = [
                         children: [
                             { index: true, element: <DashboardPage /> },
                             { path: 'sessions', element: <SessionsPage /> },
+                            { path: 'login-history', element: <LoginHistoryPage /> },
+                            { path: 'profile', element: <ProfilePage /> },
                             { path: 'books', element: <BooksPage /> },
                             { path: 'authors', element: <AuthorsPage /> },
                             { path: 'genres', element: <GenresPage /> },
@@ -92,6 +101,7 @@ const routes: RouteObject[] = [
                             { path: 'announcements', element: <AnnouncementsPage /> },
                             { path: 'time-cards', element: <TimeCardsPage /> },
                             { path: 'book-returns', element: <BookReturnsPage /> },
+                            { path: 'penalty-fees', element: <PenaltyFeesPage /> },
                             { path: 'due-loans', element: <DueLoansPage /> },
                             { path: 'reservations', element: <ReservationsPage /> },
                             { path: 'room-reservations', element: <RoomReservationsPage /> },

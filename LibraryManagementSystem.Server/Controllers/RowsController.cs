@@ -1,17 +1,25 @@
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Rows;
 using LibraryManagementSystem.Server.Services.Rows.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Controllers
 {
     // Every action needs a valid JWT; anonymous callers get 401.
     [ApiController]
     [Authorize]
-    [Route("api/rows")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/rows")]
     public class RowsController(IRowService rows) : ControllerBase
     {
+        [HttpGet("page")]
+        public async Task<ActionResult<PagedResult<RowDto>>> GetPage(
+            [FromQuery] RowPageQuery query, CancellationToken cancellationToken) =>
+            Ok(await rows.GetPageAsync(query, cancellationToken));
+
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<RowDto>>> GetAll(CancellationToken cancellationToken) =>
             Ok(await rows.GetAllAsync(cancellationToken));

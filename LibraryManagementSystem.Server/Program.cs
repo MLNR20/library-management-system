@@ -7,6 +7,7 @@ using LibraryManagementSystem.Server.Health;
 using LibraryManagementSystem.Server.Hubs;
 using LibraryManagementSystem.Server.Logging;
 using LibraryManagementSystem.Server.Repositories;
+using LibraryManagementSystem.Server.Security;
 using LibraryManagementSystem.Server.Services.Announcements;
 using LibraryManagementSystem.Server.Services.Announcements.Interfaces;
 using LibraryManagementSystem.Server.Services.Audit;
@@ -39,6 +40,8 @@ using LibraryManagementSystem.Server.Services.Languages;
 using LibraryManagementSystem.Server.Services.Languages.Interfaces;
 using LibraryManagementSystem.Server.Services.News;
 using LibraryManagementSystem.Server.Services.News.Interfaces;
+using LibraryManagementSystem.Server.Services.Penalties;
+using LibraryManagementSystem.Server.Services.Penalties.Interfaces;
 using LibraryManagementSystem.Server.Services.Notifications;
 using LibraryManagementSystem.Server.Services.Notifications.Interfaces;
 using LibraryManagementSystem.Server.Services.Reservations;
@@ -52,6 +55,7 @@ using LibraryManagementSystem.Server.Services.Sections.Interfaces;
 using LibraryManagementSystem.Server.Services.Shelves;
 using LibraryManagementSystem.Server.Services.Shelves.Interfaces;
 using LibraryManagementSystem.Server.Settings;
+using LibraryManagementSystem.Server.Versioning;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
@@ -77,6 +81,8 @@ try
     // Add services to the container.
 
     builder.Services.AddControllers(options => options.Filters.Add<ValidationFilter>());
+    // Every controller is served under /api/v1 (see ApiVersioning).
+    builder.Services.AddUrlApiVersioning();
     // Error bodies carry the request's id, so a user can quote it and it can be found in the logs.
     builder.Services.AddProblemDetails(options =>
         options.CustomizeProblemDetails = context => context.ProblemDetails.Extensions["requestId"] = context.HttpContext.TraceIdentifier);
@@ -90,8 +96,6 @@ try
     builder.Services.AddExceptionHandler<ConflictExceptionHandler>();
     builder.Services.AddExceptionHandler<IdentityExceptionHandler>();
     builder.Services.AddHttpContextAccessor();
-    // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-    builder.Services.AddOpenApi();
 
     // Entity Framework Core + Identity
     builder.Services.AddSingleton<AuditSaveChangesInterceptor>();
@@ -143,7 +147,8 @@ try
                 ClockSkew = TimeSpan.FromMinutes(1)
             };
 
-            // Browsers cannot set an Authorization header on a WebSocket, so SignalR sends the token as ?access_token=.
+            // The website sends its access token as a cookie, on ordinary requests and on the SignalR connection alike.
+            // Other clients may still send an Authorization header, which wins.
             options.Events = new JwtBearerEvents
             {
                 // A signed token is not enough: its session must not have been revoked (sign-out, "sign out other
@@ -165,10 +170,9 @@ try
 
                 OnMessageReceived = context =>
                 {
-                    var token = context.Request.Query["access_token"];
-                    if (!string.IsNullOrEmpty(token) && context.HttpContext.Request.Path.StartsWithSegments(BorrowingHub.Path))
+                    if (string.IsNullOrEmpty(context.Request.Headers.Authorization))
                     {
-                        context.Token = token;
+                        context.Token = context.Request.Cookies[SessionCookies.Access];
                     }
 
                     return Task.CompletedTask;
@@ -188,6 +192,7 @@ try
 
     builder.Services.AddSingleton<ITokenService, TokenService>();
     builder.Services.AddScoped<ISessionService, SessionService>();
+    builder.Services.AddScoped<ITwoFactorService, TwoFactorService>();
 
     // Email goes out through SMTP when Email:Host is set; otherwise it is only logged.
     builder.Services.AddOptions<EmailSettings>()
@@ -254,7 +259,10 @@ try
         .ValidateDataAnnotations()
         .ValidateOnStart();
     builder.Services.AddSignalR();
+    builder.Services.AddSingleton<IHubConnections, HubConnections>();
     builder.Services.AddScoped<IBorrowingService, BorrowingService>();
+    builder.Services.AddScoped<IPenaltyFeeService, PenaltyFeeService>();
+    builder.Services.AddScoped<IRegistrationEmailCheck, RegistrationEmailCheck>();
     builder.Services.AddScoped<ILoanInsightsService, LoanInsightsService>();
     builder.Services.AddScoped<IDashboardService, DashboardService>();
     builder.Services.AddScoped<IBookReservationService, BookReservationService>();
@@ -324,6 +332,9 @@ try
     // FluentValidation: registers every public AbstractValidator<T> in this assembly.
     builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 
+    // Tells browsers to use HTTPS only for this address, for a year (see UseHsts below).
+    builder.Services.AddHsts(options => options.MaxAge = TimeSpan.FromDays(365));
+
     var app = builder.Build();
 
     // Needs the latest migration applied (dotnet ef database update).
@@ -348,6 +359,13 @@ try
         });
     }
 
+    // Before anything that answers, so that pages, files, API answers and errors all carry them.
+    app.UseSecurityHeaders();
+    if (!app.Environment.IsDevelopment())
+    {
+        app.UseHsts();
+    }
+
     app.UseMiddleware<RequestIdMiddleware>();
 
     app.UseExceptionHandler();
@@ -358,13 +376,18 @@ try
         options.EnrichDiagnosticContext = ConsoleLogging.EnrichRequest;
     });
 
+    // Routing is placed by hand so that an unversioned address is rewritten before an endpoint is chosen.
+    app.UseUnversionedApiAsV1();
+    app.UseRouting();
+
     app.UseDefaultFiles();
     app.MapStaticAssets();
 
     // Configure the HTTP request pipeline.
     if (app.Environment.IsDevelopment())
     {
-        app.MapOpenApi();
+        // One document for each API version: /openapi/v1.json.
+        app.MapOpenApi().WithDocumentPerVersion();
     }
 
     app.UseHttpsRedirection();
@@ -378,6 +401,7 @@ try
     app.MapApiHealthChecks();
     app.MapHub<BorrowingHub>(BorrowingHub.Path);
 
+    app.MapUnknownApiAsNotFound();
     app.MapFallbackToFile("/index.html");
 
     app.Run();

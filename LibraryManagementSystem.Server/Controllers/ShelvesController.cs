@@ -1,17 +1,25 @@
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Shelves;
 using LibraryManagementSystem.Server.Services.Shelves.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Controllers
 {
     // Every action needs a valid JWT; anonymous callers get 401.
     [ApiController]
     [Authorize]
-    [Route("api/shelves")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/shelves")]
     public class ShelvesController(IShelfService shelves) : ControllerBase
     {
+        [HttpGet("page")]
+        public async Task<ActionResult<PagedResult<ShelfDto>>> GetPage(
+            [FromQuery] ShelfPageQuery query, CancellationToken cancellationToken) =>
+            Ok(await shelves.GetPageAsync(query, cancellationToken));
+
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<ShelfDto>>> GetAll(CancellationToken cancellationToken) =>
             Ok(await shelves.GetAllAsync(cancellationToken));

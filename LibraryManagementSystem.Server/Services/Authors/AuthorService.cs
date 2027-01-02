@@ -3,6 +3,9 @@ using LibraryManagementSystem.Server.Mapping;
 using LibraryManagementSystem.Server.Repositories;
 using LibraryManagementSystem.Server.Services.Authors.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using LibraryManagementSystem.Server.Dtos.Paging;
+using LibraryManagementSystem.Server.Services.Shared;
+using LibraryManagementSystem.Server.Models;
 
 namespace LibraryManagementSystem.Server.Services.Authors
 {
@@ -54,11 +57,34 @@ namespace LibraryManagementSystem.Server.Services.Authors
                 return false;
             }
 
-            // The AuthorBook join rows are removed by the database cascade; the books themselves stay.
-            unitOfWork.Authors.Remove(author);
+            // Removing one that books use would silently take it off all of them, so that one is archived instead.
+            if (await unitOfWork.Books.AnyAsync(b => b.Authors.Any(x => x.Id == id), cancellationToken))
+            {
+                author.IsArchived = true;
+            }
+            else
+            {
+                unitOfWork.Authors.Remove(author);
+            }
+
             await unitOfWork.SaveChangesAsync(cancellationToken);
 
             return true;
+        }
+
+        public Task<PagedResult<AuthorDto>> GetPageAsync(PageQuery query, CancellationToken cancellationToken = default)
+        {
+            // Deleted authors that books still use are not listed.
+            var authors = unitOfWork.Authors.Query().Where(a => !a.IsArchived);
+
+            if (query.Term is { } term)
+            {
+                authors = authors.Where(a => a.Name.ToLower().Contains(term));
+            }
+
+            var sorts = new ColumnSorts<Author>(rows => rows.OrderBy(a => a.Name)).Add("name", a => a.Name);
+
+            return authors.ToPageAsync(query, sorts, a => a.Id, AuthorMapper.ToDto, cancellationToken);
         }
     }
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Page } from '../components/layout/Page.tsx';
 import { EmptyState } from '../components/ui/EmptyState.tsx';
+import { ChargeFeeButton } from '../components/penalties/ChargeFeeButton.tsx';
 import studyingIllustration from '../assets/illustrations/studying-bro.svg';
 import {
     bookReservationStatusBadges,
@@ -22,11 +23,11 @@ export function BookReturnsPage() {
     const [error, setError] = useState<string>();
 
     const items = reservations.data ?? [];
-    const waitingCount = items.filter(r => r.status === BookReservationStatus.ReturnRequested).length;
+    const waitingCount = items.filter(r => r.status === BookReservationStatus.ReturnRequested || reservationActions(r).canCharge).length;
     // Oldest request first when deciding; the server order (newest first) when browsing.
     const visible = onlyWaiting
         ? items
-              .filter(r => r.status === BookReservationStatus.ReturnRequested)
+              .filter(r => r.status === BookReservationStatus.ReturnRequested || reservationActions(r).canCharge)
               .sort((a, b) => (a.returnRequestedAtUtc ?? '').localeCompare(b.returnRequestedAtUtc ?? ''))
         : items;
 
@@ -90,7 +91,7 @@ export function BookReturnsPage() {
                         </thead>
                         <tbody>
                             {visible.map(reservation => {
-                                const { canApproveReturn } = reservationActions(reservation);
+                                const { canApproveReturn, canCharge } = reservationActions(reservation);
 
                                 return (
                                     <tr key={reservation.id}>
@@ -115,6 +116,13 @@ export function BookReturnsPage() {
                                             )}
                                         </td>
                                         <td className="whitespace-nowrap text-right">
+                                            {canCharge && reservation.borrowingId && (
+                                                <ChargeFeeButton
+                                                    borrowingId={reservation.borrowingId}
+                                                    bookTitle={reservation.bookTitle}
+                                                    borrowerName={reservation.studentName}
+                                                />
+                                            )}
                                             {canApproveReturn && reservation.borrowingId && (
                                                 <button
                                                     className="btn btn-success btn-sm"

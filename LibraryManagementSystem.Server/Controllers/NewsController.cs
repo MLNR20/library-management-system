@@ -1,18 +1,27 @@
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.News;
 using LibraryManagementSystem.Server.Services.News;
 using LibraryManagementSystem.Server.Services.News.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Controllers
 {
     // News is public: anyone can read it and fetch its images (the landing page shows it).
     // Only librarians and administrators write.
     [ApiController]
-    [Route("api/news")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/news")]
     public class NewsController(INewsService news, INewsImageStore images) : ControllerBase
     {
+        [Authorize(Roles = AppRoles.Staff)]
+        [HttpGet("page")]
+        public async Task<ActionResult<PagedResult<NewsPostDto>>> GetPage(
+            [FromQuery] PageQuery query, CancellationToken cancellationToken) =>
+            Ok(await news.GetPageAsync(query, cancellationToken));
+
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<NewsPostDto>>> GetAll([FromQuery] int? take, CancellationToken cancellationToken) =>
             Ok(await news.GetAllAsync(take is > 0 ? Math.Min(take.Value, 100) : null, cancellationToken));

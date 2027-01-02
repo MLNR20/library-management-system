@@ -1,17 +1,25 @@
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Floors;
 using LibraryManagementSystem.Server.Services.Floors.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Controllers
 {
     // Every action needs a valid JWT; anonymous callers get 401.
     [ApiController]
     [Authorize]
-    [Route("api/floors")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/floors")]
     public class FloorsController(IFloorService floors) : ControllerBase
     {
+        [HttpGet("page")]
+        public async Task<ActionResult<PagedResult<FloorDto>>> GetPage(
+            [FromQuery] FloorPageQuery query, CancellationToken cancellationToken) =>
+            Ok(await floors.GetPageAsync(query, cancellationToken));
+
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<FloorDto>>> GetAll(CancellationToken cancellationToken) =>
             Ok(await floors.GetAllAsync(cancellationToken));

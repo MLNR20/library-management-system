@@ -39,6 +39,7 @@ export function LanguagesPage() {
             toFormValues={language => ({ name: language.name, code: language.code ?? '' })}
             toRequest={values => ({ name: values.name, code: values.code || null })}
             itemLabel={language => language.name}
+            deleteNote="If any book uses this language, it leaves this list but those books keep showing it."
         />
     );
 }

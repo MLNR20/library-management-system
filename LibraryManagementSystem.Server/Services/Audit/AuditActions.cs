@@ -10,6 +10,11 @@ namespace LibraryManagementSystem.Server.Services.Audit
         public const string SessionRevoked = "Session.Revoked";
         public const string PasswordResetRequested = "Auth.PasswordResetRequested";
         public const string PasswordReset = "Auth.PasswordReset";
+        public const string TwoFactorEnabled = "Auth.TwoFactorEnabled";
+        public const string TwoFactorDisabled = "Auth.TwoFactorDisabled";
+        public const string RecoveryCodesReplaced = "Auth.RecoveryCodesReplaced";
+        public const string DeviceTrusted = "Auth.DeviceTrusted";
+        public const string DeviceRemoved = "Auth.DeviceRemoved";
 
         public const string RoleCreated = "Role.Created";
         public const string RoleRenamed = "Role.Renamed";
@@ -23,11 +28,17 @@ namespace LibraryManagementSystem.Server.Services.Audit
 
         public const string BookBorrowed = "Borrowing.Borrowed";
         public const string BookReturned = "Borrowing.Returned";
+        public const string BookFound = "Borrowing.FoundAndReturned";
         public const string BookReturnRequested = "Borrowing.ReturnRequested";
 
         public const string BookReserved = "BookReservation.Reserved";
         public const string BookReservationCancelled = "BookReservation.Cancelled";
         public const string BookCollected = "BookReservation.Collected";
+
+        public const string PenaltyFeeIssued = "PenaltyFee.Issued";
+        public const string PenaltyFeeUpdated = "PenaltyFee.Updated";
+        public const string PenaltyFeeDeleted = "PenaltyFee.Deleted";
+        public const string PenaltyFeeCleared = "PenaltyFee.Cleared";
 
         public const string TableRequested = "Table.Requested";
         public const string TableApproved = "Table.Approved";

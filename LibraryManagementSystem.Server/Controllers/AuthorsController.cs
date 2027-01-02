@@ -1,17 +1,25 @@
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Authors;
 using LibraryManagementSystem.Server.Services.Authors.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Controllers
 {
     // Every action needs a valid JWT; anonymous callers get 401.
     [ApiController]
     [Authorize]
-    [Route("api/authors")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/authors")]
     public class AuthorsController(IAuthorService authors) : ControllerBase
     {
+        [HttpGet("page")]
+        public async Task<ActionResult<PagedResult<AuthorDto>>> GetPage(
+            [FromQuery] PageQuery query, CancellationToken cancellationToken) =>
+            Ok(await authors.GetPageAsync(query, cancellationToken));
+
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<AuthorDto>>> GetAll(CancellationToken cancellationToken) =>
             Ok(await authors.GetAllAsync(cancellationToken));

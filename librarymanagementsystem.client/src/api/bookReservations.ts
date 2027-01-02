@@ -14,6 +14,7 @@ export const BookReservationStatus = {
     ReturnRequested: 2,
     Returned: 3,
     Cancelled: 4,
+    ForReimbursement: 5,
 } as const;
 export type BookReservationStatus = (typeof BookReservationStatus)[keyof typeof BookReservationStatus];
 
@@ -43,6 +44,7 @@ export const bookReservationStatusLabels: Record<BookReservationStatus, string> 
     [BookReservationStatus.ReturnRequested]: 'Waiting for the librarian',
     [BookReservationStatus.Returned]: 'Returned',
     [BookReservationStatus.Cancelled]: 'Cancelled',
+    [BookReservationStatus.ForReimbursement]: 'For payment / reimbursement',
 };
 
 export const bookReservationStatusBadges: Record<BookReservationStatus, string> = {
@@ -51,6 +53,7 @@ export const bookReservationStatusBadges: Record<BookReservationStatus, string> 
     [BookReservationStatus.ReturnRequested]: 'badge-secondary',
     [BookReservationStatus.Returned]: 'badge-success',
     [BookReservationStatus.Cancelled]: 'badge-neutral',
+    [BookReservationStatus.ForReimbursement]: 'badge-error',
 };
 
 /**
@@ -59,7 +62,10 @@ export const bookReservationStatusBadges: Record<BookReservationStatus, string> 
  */
 export function reservationActions(reservation: BookReservation) {
     const { status, bookStatus } = reservation;
+    const onLoan = status === BookReservationStatus.Borrowed || status === BookReservationStatus.ReturnRequested;
     return {
+        // A lost or damaged book is not returned: staff close the loan by charging the borrower.
+        canCharge: onLoan && reservation.borrowingId !== null && (bookStatus === BookStatus.Lost || bookStatus === BookStatus.Damaged),
         canCancel: status === BookReservationStatus.Reserved && bookStatus === BookStatus.Reserved,
         canCollect: status === BookReservationStatus.Reserved && bookStatus === BookStatus.Reserved,
         canRequestReturn:

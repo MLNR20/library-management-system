@@ -1,3 +1,4 @@
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Data;
 using LibraryManagementSystem.Server.Dtos.Auth;
 using LibraryManagementSystem.Server.Mapping;
@@ -16,7 +17,8 @@ namespace LibraryManagementSystem.Server.Controllers
 {
     // Request bodies are validated by ValidationFilter before these actions run.
     [ApiController]
-    [Route("api/auth")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/auth")]
     [EnableRateLimiting(RateLimitPolicies.Auth)]
     public class AuthController(
         UserManager<ApplicationUser> userManager,
@@ -26,14 +28,22 @@ namespace LibraryManagementSystem.Server.Controllers
         IFirebaseTokenValidator firebase,
         IExternalSignInService externalSignIn,
         IAccountDeactivationService deactivation,
+        ITwoFactorService twoFactor,
         ILogger<AuthController> logger) : ControllerBase
     {
         [AllowAnonymous]
         [HttpPost("register")]
         [ProducesResponseType<AuthResponse>(StatusCodes.Status201Created)]
         [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
-        public async Task<IActionResult> Register(RegisterRequest request)
+        public async Task<IActionResult> Register(RegisterRequest request, [FromServices] IRegistrationEmailCheck emails)
         {
+            if (await emails.ProblemAsync(request.Email) is { } taken)
+            {
+                ModelState.AddModelError("DuplicateEmail", taken);
+
+                return ValidationProblem(ModelState);
+            }
+
             var user = AuthMapper.ToUser(request);
             // Every new account starts with a one-month subscription, saved in the same step as the account.
             user.StartSubscription(DateTime.UtcNow);
@@ -70,10 +80,11 @@ namespace LibraryManagementSystem.Server.Controllers
 
             // Locked-out and wrong-password responses are identical so callers cannot probe for accounts;
             // the audit log is admin-only, so it can say which one it was.
-            if (await userManager.IsLockedOutAsync(user))
+            // A deactivated account is answered the same way, and before the password is looked at.
+            if (await AccountStatus.ProblemAsync(userManager, user) is { } unavailable)
             {
-                logger.LogWarning("Login rejected for locked-out user {UserId}", user.Id);
-                await audit.WriteAsync(AuditActions.LoginFailed, success: false, target: user.UserName, details: "Account is locked out", userId: user.Id, userName: user.UserName);
+                logger.LogWarning("Login rejected for user {UserId}: {Reason}", user.Id, unavailable);
+                await audit.WriteAsync(AuditActions.LoginFailed, success: false, target: user.UserName, details: unavailable, userId: user.Id, userName: user.UserName);
                 return InvalidCredentials();
             }
 
@@ -84,6 +95,12 @@ namespace LibraryManagementSystem.Server.Controllers
                 return InvalidCredentials();
             }
 
+            if (await SecondStepAsync(user, request.Code, request.RememberDevice) is { } secondStep)
+            {
+                return secondStep;
+            }
+
+            // Only now: a right password alone must not clear the count of wrong codes.
             await userManager.ResetAccessFailedCountAsync(user);
             await audit.WriteAsync(AuditActions.Login, target: user.UserName, userId: user.Id, userName: user.UserName);
 
@@ -139,10 +156,16 @@ namespace LibraryManagementSystem.Server.Controllers
                 await deactivation.RemoveFromFirebaseAsync(user.Id, "system");
             }
 
-            if (!user.IsActive || await userManager.IsLockedOutAsync(user))
+            if (await AccountStatus.ProblemAsync(userManager, user) is not null)
             {
                 await audit.WriteAsync(AuditActions.LoginFailed, success: false, target: user.UserName, details: $"{identity.Provider}: account unavailable", userId: user.Id, userName: user.UserName);
                 return Problem(statusCode: StatusCodes.Status401Unauthorized, title: "This account is not available.");
+            }
+
+            // Google proves who they are; an account that asks for a code still asks for it.
+            if (await SecondStepAsync(user, request.Code, request.RememberDevice) is { } secondStep)
+            {
+                return secondStep;
             }
 
             await audit.WriteAsync(
@@ -187,34 +210,37 @@ namespace LibraryManagementSystem.Server.Controllers
             return Ok(new CurrentUserResponse(AuthMapper.ToDto(user), roles));
         }
 
-        // Ends the session the refresh token belongs to, so neither it nor that session's access token works again.
-        // Open to callers whose access token has already expired: the refresh token is the proof. Always 204, so the
-        // response says nothing about whether the token was real.
+        // Ends the session the refresh token belongs to, so neither it nor that session's access token works again, and
+        // removes both cookies. Open to callers whose access token has already expired: the refresh cookie is the proof.
+        // Always 204, so the response says nothing about whether the token was real.
         [AllowAnonymous]
         [DisableRateLimiting]
         [HttpPost("logout")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
-        public async Task<IActionResult> Logout(RefreshRequest request)
+        public async Task<IActionResult> Logout()
         {
-            var ended = await sessions.RevokeByRefreshTokenAsync(request.RefreshToken, "Signed out");
+            var ended = await sessions.RevokeByRefreshTokenAsync(RefreshCookie(), "Signed out");
             if (ended is not null)
             {
                 var user = await userManager.FindByIdAsync(ended.UserId);
                 await audit.WriteAsync(AuditActions.Logout, target: user?.UserName, userId: ended.UserId, userName: user?.UserName);
             }
 
+            SessionCookies.Clear(Response);
+
             return NoContent();
         }
 
-        // Trades a refresh token for a new access token and a new refresh token (the old one stops working).
-        // Showing an old, replaced token again revokes the whole session.
+        // Trades the refresh cookie for a new access token and a new refresh token (the old one stops working). Showing an
+        // old, replaced token again revokes the whole session. A refusal leaves the cookies alone: when two tabs refresh at
+        // once, the one refused must not remove what the other has just been given.
         [AllowAnonymous]
         [HttpPost("refresh")]
         [ProducesResponseType<AuthResponse>(StatusCodes.Status200OK)]
         [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
-        public async Task<IActionResult> Refresh(RefreshRequest request)
+        public async Task<IActionResult> Refresh()
         {
-            var result = await sessions.RefreshAsync(request.RefreshToken);
+            var result = await sessions.RefreshAsync(RefreshCookie());
 
             if (result.Outcome == RefreshOutcome.Reused && result.Session is { } reused)
             {
@@ -228,14 +254,64 @@ namespace LibraryManagementSystem.Server.Controllers
             }
 
             var user = await userManager.FindByIdAsync(session.UserId);
-            if (user is null || !user.IsActive || await userManager.IsLockedOutAsync(user))
+            if (user is null || await AccountStatus.ProblemAsync(userManager, user) is not null)
             {
                 await sessions.RevokeAsync(session.Id, session.UserId, "Account unavailable");
 
                 return SessionEnded();
             }
 
-            return Ok(await ToResponseAsync(user, session.Id, refreshToken));
+            return Ok(await ToResponseAsync(user, session, refreshToken));
+        }
+
+        // Two-step sign-in. Null when the sign-in may go ahead: the account does not ask for a code, this device is
+        // trusted, or the code was right. Otherwise the answer to send, which tells the client to ask for one.
+        private async Task<IActionResult?> SecondStepAsync(ApplicationUser user, string? code, bool rememberDevice)
+        {
+            if (!user.TwoFactorEnabled)
+            {
+                return null;
+            }
+
+            var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
+            if (await twoFactor.IsTrustedAsync(user, Request.Cookies[DeviceCookie.Name(user.Id)], ipAddress))
+            {
+                return null;
+            }
+
+            if (string.IsNullOrWhiteSpace(code))
+            {
+                return CodeRequired("Enter the code from your authenticator app.");
+            }
+
+            // A wrong code counts towards the lockout, like a wrong password.
+            if (!await twoFactor.VerifyCodeAsync(user, code))
+            {
+                await userManager.AccessFailedAsync(user);
+                await audit.WriteAsync(AuditActions.LoginFailed, success: false, target: user.UserName, details: "Wrong verification code", userId: user.Id, userName: user.UserName);
+
+                return CodeRequired("That code did not work.");
+            }
+
+            if (rememberDevice)
+            {
+                var token = await twoFactor.TrustDeviceAsync(user, ipAddress, Request.Headers.UserAgent.ToString());
+                DeviceCookie.Append(Response, user.Id, token);
+                await audit.WriteAsync(AuditActions.DeviceTrusted, target: user.UserName, userId: user.Id, userName: user.UserName);
+            }
+
+            return null;
+        }
+
+        private ObjectResult CodeRequired(string title)
+        {
+            var result = Problem(statusCode: StatusCodes.Status401Unauthorized, title: title);
+            if (result.Value is ProblemDetails problem)
+            {
+                problem.Extensions["twoFactorRequired"] = true;
+            }
+
+            return result;
         }
 
         // A new sign-in: opens a session for this device and returns its first tokens.
@@ -244,16 +320,21 @@ namespace LibraryManagementSystem.Server.Controllers
             var issued = await sessions.StartAsync(
                 user.Id, HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString());
 
-            return await ToResponseAsync(user, issued.Session.Id, issued.RefreshToken);
+            return await ToResponseAsync(user, issued.Session, issued.RefreshToken);
         }
 
-        private async Task<AuthResponse> ToResponseAsync(ApplicationUser user, Guid sessionId, string refreshToken)
+        // The tokens go out as cookies; the body says who signed in and when to refresh.
+        private async Task<AuthResponse> ToResponseAsync(ApplicationUser user, UserSession session, string refreshToken)
         {
             var roles = await userManager.GetRolesAsync(user);
-            var token = tokenService.CreateAccessToken(user, roles, sessionId);
+            var token = tokenService.CreateAccessToken(user, roles, session.Id);
+            SessionCookies.Append(Response, token.Token, token.ExpiresAtUtc, refreshToken, session.ExpiresAtUtc);
 
             return new AuthResponse(token.Token, token.ExpiresAtUtc, refreshToken, AuthMapper.ToDto(user), roles);
         }
+
+        // Empty when there is none, which the session service refuses like any other bad token.
+        private string RefreshCookie() => Request.Cookies[SessionCookies.Refresh] ?? string.Empty;
 
         private ObjectResult SessionEnded() =>
             Problem(statusCode: StatusCodes.Status401Unauthorized, title: "The session has ended. Sign in again.");

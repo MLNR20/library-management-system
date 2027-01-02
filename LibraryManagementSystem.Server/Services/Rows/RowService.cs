@@ -4,6 +4,8 @@ using LibraryManagementSystem.Server.Models;
 using LibraryManagementSystem.Server.Repositories;
 using LibraryManagementSystem.Server.Services.Rows.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using LibraryManagementSystem.Server.Dtos.Paging;
+using LibraryManagementSystem.Server.Services.Shared;
 
 namespace LibraryManagementSystem.Server.Services.Rows
 {
@@ -82,5 +84,35 @@ namespace LibraryManagementSystem.Server.Services.Rows
                 .Include(s => s.Floor)
                 .FirstOrDefaultAsync(s => s.Id == shelfId, cancellationToken)
                 ?? throw new KeyNotFoundException($"Shelf {shelfId} was not found.");
+
+        public Task<PagedResult<RowDto>> GetPageAsync(RowPageQuery query, CancellationToken cancellationToken = default)
+        {
+            var found = WithLocation(unitOfWork.Rows.Query());
+
+            if (query.FloorId is { } floorId)
+            {
+                found = found.Where(r => r.Shelf.FloorId == floorId);
+            }
+
+            if (query.ShelfId is { } shelfId)
+            {
+                found = found.Where(r => r.ShelfId == shelfId);
+            }
+
+            if (query.Term is { } term)
+            {
+                found = found.Where(r =>
+                    EF.Functions.Collate(r.Name, Paging.PlainCollation).ToLower().Contains(term)
+                    || EF.Functions.Collate(r.Shelf.Name, Paging.PlainCollation).ToLower().Contains(term)
+                    || EF.Functions.Collate(r.Shelf.Floor.Name, Paging.PlainCollation).ToLower().Contains(term));
+            }
+
+            var sorts = new ColumnSorts<Row>(rows => rows.OrderBy(r => r.Shelf.Floor.Name).ThenBy(r => r.Shelf.Name).ThenBy(r => r.Name))
+                .Add("name", r => r.Name)
+                .Add("shelfName", r => r.Shelf.Name)
+                .Add("floorName", r => r.Shelf.Floor.Name);
+
+            return found.ToPageAsync(query, sorts, r => r.Id, RowMapper.ToDto, cancellationToken);
+        }
     }
 }

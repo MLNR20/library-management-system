@@ -18,7 +18,10 @@ namespace LibraryManagementSystem.Server.Models
         Returned,
 
         // Given up before it was collected, by the student or by staff.
-        Cancelled
+        Cancelled,
+
+        // The book was lost or damaged while on loan; the loan is closed and a penalty fee issued.
+        ForReimbursement
     }
 
     // One student's claim on one book, from reserving it to a librarian approving its return. While it is open
@@ -124,6 +127,9 @@ namespace LibraryManagementSystem.Server.Models
             Status = BookReservationStatus.ReturnRequested;
             ReturnRequestedAtUtc = nowUtc;
         }
+
+        // Mirrors Borrowing.CloseForReimbursement.
+        public void MarkForReimbursement() => Status = BookReservationStatus.ForReimbursement;
 
         // Mirrors Borrowing.Return once a librarian approves.
         public void MarkReturned(string approverName, DateTime nowUtc)

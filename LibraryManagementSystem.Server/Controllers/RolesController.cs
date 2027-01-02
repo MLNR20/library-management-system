@@ -1,3 +1,4 @@
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Auth;
 using LibraryManagementSystem.Server.Dtos.Roles;
 using LibraryManagementSystem.Server.Services.Audit;
@@ -6,15 +7,22 @@ using LibraryManagementSystem.Server.Services.Roles.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Controllers
 {
     // Administrators only: valid JWT without the role gets 403.
     [ApiController]
     [Authorize(Roles = AppRoles.Administrator)]
-    [Route("api/roles")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/roles")]
     public class RolesController(IRoleService roles, IUserRoleService userRoles, IAuditService audit) : ControllerBase
     {
+        [HttpGet("page")]
+        public async Task<ActionResult<PagedResult<RoleDto>>> GetPage(
+            [FromQuery] PageQuery query, CancellationToken cancellationToken) =>
+            Ok(await roles.GetPageAsync(query, cancellationToken));
+
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<RoleDto>>> GetAll(CancellationToken cancellationToken) =>
             Ok(await roles.GetAllAsync(cancellationToken));

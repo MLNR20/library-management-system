@@ -1,18 +1,26 @@
 using System.ComponentModel.DataAnnotations;
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Genres;
 using LibraryManagementSystem.Server.Services.Genres.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Controllers
 {
     // Every action needs a valid JWT; anonymous callers get 401.
     [ApiController]
     [Authorize]
-    [Route("api/genres")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/genres")]
     public class GenresController(IGenreService genres, IGenrePopularityService popularity) : ControllerBase
     {
+        [HttpGet("page")]
+        public async Task<ActionResult<PagedResult<GenreDto>>> GetPage(
+            [FromQuery] PageQuery query, CancellationToken cancellationToken) =>
+            Ok(await genres.GetPageAsync(query, cancellationToken));
+
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<GenreDto>>> GetAll(CancellationToken cancellationToken) =>
             Ok(await genres.GetAllAsync(cancellationToken));

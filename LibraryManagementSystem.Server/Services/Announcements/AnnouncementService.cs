@@ -5,6 +5,8 @@ using LibraryManagementSystem.Server.Repositories;
 using LibraryManagementSystem.Server.Services.Announcements.Interfaces;
 using LibraryManagementSystem.Server.Services.Shared;
 using Microsoft.EntityFrameworkCore;
+using LibraryManagementSystem.Server.Dtos.Paging;
+using System.Text.RegularExpressions;
 
 namespace LibraryManagementSystem.Server.Services.Announcements
 {
@@ -93,6 +95,41 @@ namespace LibraryManagementSystem.Server.Services.Announcements
 
             return await unitOfWork.Floors.GetByIdAsync(floorId.Value, cancellationToken)
                 ?? throw new KeyNotFoundException($"Floor {floorId} was not found.");
+        }
+
+        public Task<PagedResult<AnnouncementDto>> GetPageAsync(
+            AnnouncementPageQuery query, CancellationToken cancellationToken = default)
+        {
+            var announcements = unitOfWork.Repository<Announcement>().Query().Include(a => a.Floor).AsQueryable();
+
+            if (query.Floor == "library")
+            {
+                announcements = announcements.Where(a => a.FloorId == null);
+            }
+            else if (Guid.TryParse(query.Floor, out var floorId))
+            {
+                announcements = announcements.Where(a => a.FloorId == floorId);
+            }
+
+            if (query.Term is { } term)
+            {
+                var inText = RichText.TextPattern(term);
+                var namesLibrary = "entire library".Contains(term);
+
+                announcements = announcements.Where(a =>
+                    a.Title.ToLower().Contains(term)
+                    || (a.Floor != null && EF.Functions.Collate(a.Floor.Name, Paging.PlainCollation).ToLower().Contains(term))
+                    || (namesLibrary && a.FloorId == null)
+                    || Regex.IsMatch(a.Body, inText, RegexOptions.IgnoreCase | RegexOptions.Singleline));
+            }
+
+            var sorts = new ColumnSorts<Announcement>(rows => rows.OrderByDescending(a => a.CreatedAt))
+                .Add("title", a => a.Title)
+                .Add("floor", a => a.Floor == null ? "Entire library" : a.Floor.Name)
+                .Add("body", a => a.Body)
+                .Add("createdAt", a => a.CreatedAt);
+
+            return announcements.ToPageAsync(query, sorts, a => a.Id, AnnouncementMapper.ToDto, cancellationToken);
         }
     }
 }

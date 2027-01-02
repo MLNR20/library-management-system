@@ -3,12 +3,14 @@ using LibraryManagementSystem.Server.Dtos.Auth;
 
 namespace LibraryManagementSystem.Server.Validators
 {
-    public class RefreshRequestValidator : AbstractValidator<RefreshRequest>
+    public class TwoFactorSetupRequestValidator : AbstractValidator<TwoFactorSetupRequest>
     {
-        public RefreshRequestValidator()
-        {
-            RuleFor(x => x.RefreshToken).NotEmpty().MaximumLength(200);
-        }
+        public TwoFactorSetupRequestValidator() => RuleFor(x => x.Password).MaximumLength(128);
+    }
+
+    public class TwoFactorCodeRequestValidator : AbstractValidator<TwoFactorCodeRequest>
+    {
+        public TwoFactorCodeRequestValidator() => RuleFor(x => x.Code).NotEmpty().MaximumLength(20);
     }
 
     public class LoginRequestValidator : AbstractValidator<LoginRequest>
@@ -22,6 +24,8 @@ namespace LibraryManagementSystem.Server.Validators
             RuleFor(x => x.Password)
                 .NotEmpty()
                 .MaximumLength(128);
+
+            RuleFor(x => x.Code).MaximumLength(20);
         }
     }
 }

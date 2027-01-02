@@ -6,6 +6,8 @@ import { compareNames } from '../lib/compareNames.ts';
 export interface Author {
     id: string;
     name: string;
+    /** Deleted while books used it: not listed, and cannot be added to a book. */
+    isArchived: boolean;
 }
 export interface AuthorRequest {
     name: string;
@@ -28,6 +30,8 @@ export interface Language {
     id: string;
     name: string;
     code: string | null;
+    /** As for an author. */
+    isArchived: boolean;
 }
 export interface LanguageRequest {
     name: string;

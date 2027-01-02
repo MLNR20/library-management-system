@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { z } from 'zod';
 import { CrudPage } from '../components/crud/CrudPage.tsx';
 import { createDataTableColumnHelper } from '../components/data-table/tableConfig.ts';
+import type { DataTableFilter } from '../components/data-table/tableConfig.ts';
 import type { FormField } from '../components/form/FormBuilder.tsx';
 import { RoomCell } from '../components/tables/RoomCell.tsx';
 import { floorHooks, sectionHooks, sectionModelLabels, shelfHooks } from '../api/resources.ts';
@@ -62,8 +63,17 @@ export function SectionsPage() {
         [floors, shelves],
     );
 
+    const filters = useMemo<DataTableFilter[]>(
+        () => [
+            { id: 'floorId', label: 'Floors', options: (floors ?? []).map(f => ({ value: f.id, label: f.name })) },
+            { id: 'model', label: 'Models', options: modelOptions },
+        ],
+        [floors],
+    );
+
     return (
         <CrudPage
+            filters={filters}
             title="Sections"
             singular="section"
             description="Named areas of the library, each assigned to a floor and a shelf. A section with a wing or reading room model names, or furnishes, the wing its shelf stands in."

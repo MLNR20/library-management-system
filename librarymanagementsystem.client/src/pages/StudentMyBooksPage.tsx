@@ -23,6 +23,8 @@ import {
 import type { BookReservation } from '../api/bookReservations.ts';
 import { bookStatusLabels } from '../api/resources.ts';
 import { getErrorMessage } from '../lib/api.ts';
+import { problemType, problemTypes } from '../lib/problems.ts';
+import { OutstandingFeesDialog } from '../components/penalties/OutstandingFeesDialog.tsx';
 
 const description =
     'Books you have reserved or borrowed. When you bring a book back, ask to return it here; it counts as returned once a librarian approves.';
@@ -35,18 +37,26 @@ export function StudentMyBooksPage() {
     const requestReturn = useRequestBookReturn();
     const toast = useToast();
     const [error, setError] = useState<string>();
+    const [owesFees, setOwesFees] = useState(false);
     const [tab, setTab] = useState<'now' | 'history'>('now');
 
     const run = (start: () => void) => {
         setError(undefined);
         start();
     };
-    const onError = (err: Error) => setError(getErrorMessage(err));
+    const onError = (err: Error) => {
+        if (problemType(err) === problemTypes.outstandingPenaltyFees) setOwesFees(true);
+        else setError(getErrorMessage(err));
+    };
     const busy = cancel.isPending || collect.isPending || requestReturn.isPending;
 
     const items = reservations.data ?? [];
-    const current = items.filter(r => r.status !== BookReservationStatus.Returned && r.status !== BookReservationStatus.Cancelled);
-    const past = items.filter(r => r.status === BookReservationStatus.Returned || r.status === BookReservationStatus.Cancelled);
+    const isOver = (r: BookReservation) =>
+        r.status === BookReservationStatus.Returned ||
+        r.status === BookReservationStatus.Cancelled ||
+        r.status === BookReservationStatus.ForReimbursement;
+    const current = items.filter(r => !isOver(r));
+    const past = items.filter(isOver);
 
     // With no reservations at all, the empty state introduces the page itself, so the header is not shown.
     const isEmpty = !reservations.isError && !reservations.isLoading && items.length === 0;
@@ -167,11 +177,12 @@ export function StudentMyBooksPage() {
                                 Returned and cancelled reservations are kept here.
                             </EmptyState>
                         ) : (
-                            <HistoryTable reservations={past} />
+                            <HistoryTable />
                         )}
                     </div>
                 </div>
             )}
+            <OutstandingFeesDialog open={owesFees} onClose={() => setOwesFees(false)} />
         </Page>
     );
 }
@@ -185,7 +196,6 @@ const historyColumns = helper.columns([
     helper.accessor(reservation => bookReservationStatusLabels[reservation.status], {
         id: 'status',
         header: 'Status',
-        filterFn: 'equalsString',
         cell: info => {
             const reservation = info.row.original;
             return (
@@ -205,23 +215,27 @@ const historyColumns = helper.columns([
 
 const historyFilters = [
     {
-        columnId: 'status',
+        id: 'status',
         label: 'Statuses',
-        options: [BookReservationStatus.Returned, BookReservationStatus.Cancelled].map(status => ({
-            label: bookReservationStatusLabels[status],
-            value: bookReservationStatusLabels[status],
+        // The server takes the status by its name.
+        options: (['Returned', 'Cancelled', 'ForReimbursement'] as const).map(name => ({
+            label: bookReservationStatusLabels[BookReservationStatus[name]],
+            value: name,
         })),
     },
 ];
 
-/** Past reservations (returned or cancelled), in the shared data table: searchable, sortable and read-only. */
-function HistoryTable({ reservations }: { reservations: BookReservation[] }) {
+const historySource = { queryKey: ['book-reservations'], url: '/book-reservations/page', params: { history: true } };
+
+/** Past reservations, in the shared data table: searchable, sortable and read-only. */
+function HistoryTable() {
     return (
         <DataTable
-            data={reservations}
+            source={historySource}
             columns={historyColumns}
             filters={historyFilters}
             searchPlaceholder="Search books..."
+            label="your history"
             initialPageSize={5}
             pageSizeOptions={[5, 10, 20]}
         />

@@ -6,6 +6,8 @@ using LibraryManagementSystem.Server.Services.Roles.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using LibraryManagementSystem.Server.Dtos.Paging;
+using LibraryManagementSystem.Server.Services.Shared;
 
 namespace LibraryManagementSystem.Server.Services.Roles
 {
@@ -78,6 +80,20 @@ namespace LibraryManagementSystem.Server.Services.Roles
             {
                 throw new InvalidOperationException($"The {AppRoles.Administrator} role is built in and cannot be {verb}.");
             }
+        }
+
+        public Task<PagedResult<RoleDto>> GetPageAsync(PageQuery query, CancellationToken cancellationToken = default)
+        {
+            var roles = roleManager.Roles.AsNoTracking();
+
+            if (query.Term is { } term)
+            {
+                roles = roles.Where(r => r.Name!.ToLower().Contains(term));
+            }
+
+            var sorts = new ColumnSorts<IdentityRole>(rows => rows.OrderBy(r => r.Name)).Add("name", r => r.Name);
+
+            return roles.ToPageAsync(query, sorts, r => r.Id, RoleMapper.ToDto, cancellationToken);
         }
     }
 }

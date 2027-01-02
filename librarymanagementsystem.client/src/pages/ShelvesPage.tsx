@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { z } from 'zod';
 import { CrudPage } from '../components/crud/CrudPage.tsx';
 import { createDataTableColumnHelper } from '../components/data-table/tableConfig.ts';
+import type { DataTableFilter } from '../components/data-table/tableConfig.ts';
 import type { FormField } from '../components/form/FormBuilder.tsx';
 import { floorHooks, shelfHooks } from '../api/resources.ts';
 import type { Shelf, ShelfRotation } from '../api/resources.ts';
@@ -49,8 +50,17 @@ export function ShelvesPage() {
         [floors],
     );
 
+    const filters = useMemo<DataTableFilter[]>(
+        () => [
+            { id: 'floorId', label: 'Floors', options: (floors ?? []).map(f => ({ value: f.id, label: f.name })) },
+            { id: 'rotation', label: 'Rotations', options: rotationOptions },
+        ],
+        [floors],
+    );
+
     return (
         <CrudPage
+            filters={filters}
             title="Shelves"
             singular="shelf"
             description="Shelves on each floor. A shelf with rows or sections cannot be deleted."

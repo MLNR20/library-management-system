@@ -24,7 +24,8 @@ namespace LibraryManagementSystem.Server.Mapping
 
         // What the loan is, according to the book that was borrowed.
         public static BorrowingStatus StatusOf(Borrowing borrowing) =>
-            borrowing.IsReturned
+            borrowing.ClosedForReimbursement ? BorrowingStatus.ForReimbursement
+            : borrowing.IsReturned
                 ? BorrowingStatus.Returned
                 : borrowing.Book.Status switch
                 {

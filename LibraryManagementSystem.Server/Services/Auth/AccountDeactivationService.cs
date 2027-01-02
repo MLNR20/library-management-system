@@ -1,4 +1,5 @@
 using LibraryManagementSystem.Server.Data;
+using LibraryManagementSystem.Server.Hubs;
 using LibraryManagementSystem.Server.Services.Audit;
 using LibraryManagementSystem.Server.Services.Audit.Interfaces;
 using LibraryManagementSystem.Server.Services.Auth.Interfaces;
@@ -13,6 +14,8 @@ namespace LibraryManagementSystem.Server.Services.Auth
         IFirebaseUsers firebase,
         UserManager<ApplicationUser> users,
         IAuditService audit,
+        ISessionService sessions,
+        IHubConnections connections,
         ILogger<AccountDeactivationService> logger) : IAccountDeactivationService
     {
         private static readonly TimeSpan TimeLimit = TimeSpan.FromSeconds(10);
@@ -37,6 +40,9 @@ namespace LibraryManagementSystem.Server.Services.Auth
             // Also when it was already deactivated, so that a removal that failed can be tried again.
             if (!isActive)
             {
+                // Every device is signed out at once, and open real-time connections are dropped.
+                await sessions.RevokeAllAsync(userId, "Account deactivated");
+                connections.Disconnect(userId);
                 await RemoveFromFirebaseAsync(userId);
             }
 

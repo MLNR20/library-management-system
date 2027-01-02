@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Dashboard;
 using LibraryManagementSystem.Server.Services.Dashboard.Interfaces;
 using LibraryManagementSystem.Server.Settings;
@@ -10,7 +11,8 @@ namespace LibraryManagementSystem.Server.Controllers
     // Summaries for librarians and administrators only.
     [ApiController]
     [Authorize(Roles = AppRoles.Staff)]
-    [Route("api/dashboard")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/dashboard")]
     public class DashboardController(IDashboardService dashboard) : ControllerBase
     {
         private static readonly TimeSpan MaxBookingWindow = TimeSpan.FromDays(7);

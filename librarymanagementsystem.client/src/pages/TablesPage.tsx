@@ -2,21 +2,17 @@ import { useMemo } from 'react';
 import { z } from 'zod';
 import { CrudPage } from '../components/crud/CrudPage.tsx';
 import { createDataTableColumnHelper } from '../components/data-table/tableConfig.ts';
+import type { DataTableFilter } from '../components/data-table/tableConfig.ts';
 import type { FormField } from '../components/form/FormBuilder.tsx';
 import { isReadingRoomModel, sectionHooks } from '../api/resources.ts';
 import { tableHooks } from '../api/tables.ts';
 import type { StudyTable } from '../api/tables.ts';
-import { compareNames } from '../lib/compareNames.ts';
 
 const helper = createDataTableColumnHelper<StudyTable>();
 const columns = helper.columns([
     helper.accessor('name', { header: 'Name' }),
     helper.accessor('seats', { header: 'Seats' }),
-    helper.accessor(table => table.sectionName ?? '—', {
-        id: 'section',
-        header: 'Reading room',
-        sortFn: (a, b) => compareNames(a.original.sectionName ?? '', b.original.sectionName ?? ''),
-    }),
+    helper.accessor(table => table.sectionName ?? '—', { id: 'section', header: 'Reading room' }),
     helper.accessor(table => (table.isActive ? 'In service' : 'Out of service'), { id: 'status', header: 'Status' }),
 ]);
 
@@ -53,8 +49,30 @@ export function TablesPage() {
         [sections],
     );
 
+    const filters = useMemo<DataTableFilter[]>(
+        () => [
+            {
+                id: 'sectionId',
+                label: 'Reading rooms',
+                options: (sections ?? [])
+                    .filter(section => isReadingRoomModel(section.model))
+                    .map(section => ({ value: section.id, label: `${section.floorName} › ${section.name}` })),
+            },
+            {
+                id: 'active',
+                label: 'Statuses',
+                options: [
+                    { value: 'true', label: 'In service' },
+                    { value: 'false', label: 'Out of service' },
+                ],
+            },
+        ],
+        [sections],
+    );
+
     return (
         <CrudPage
+            filters={filters}
             title="Tables"
             singular="table"
             description="The tables students can reserve. A table with reservations cannot be deleted; take it out of service instead."

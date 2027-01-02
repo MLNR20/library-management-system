@@ -1,4 +1,5 @@
 using LibraryManagementSystem.Server.Dtos.Books;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Services.Books.Interfaces
 {
@@ -16,5 +17,8 @@ namespace LibraryManagementSystem.Server.Services.Books.Interfaces
 
         // Returns false when the book does not exist.
         Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
+
+        // One page of the table, searched, filtered and sorted.
+        Task<PagedResult<BookDto>> GetPageAsync(BookPageQuery query, CancellationToken cancellationToken = default);
     }
 }

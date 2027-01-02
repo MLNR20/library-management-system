@@ -1,4 +1,5 @@
 using LibraryManagementSystem.Server.Dtos.Announcements;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Services.Announcements.Interfaces
 {
@@ -20,5 +21,8 @@ namespace LibraryManagementSystem.Server.Services.Announcements.Interfaces
 
         // Returns false when the announcement does not exist.
         Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
+
+        // One page of the table, searched, filtered and sorted.
+        Task<PagedResult<AnnouncementDto>> GetPageAsync(AnnouncementPageQuery query, CancellationToken cancellationToken = default);
     }
 }

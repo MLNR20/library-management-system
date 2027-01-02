@@ -3,6 +3,9 @@ using LibraryManagementSystem.Server.Mapping;
 using LibraryManagementSystem.Server.Repositories;
 using LibraryManagementSystem.Server.Services.Genres.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using LibraryManagementSystem.Server.Dtos.Paging;
+using LibraryManagementSystem.Server.Services.Shared;
+using LibraryManagementSystem.Server.Models;
 
 namespace LibraryManagementSystem.Server.Services.Genres
 {
@@ -64,6 +67,26 @@ namespace LibraryManagementSystem.Server.Services.Genres
             await unitOfWork.SaveChangesAsync(cancellationToken);
 
             return true;
+        }
+
+        public Task<PagedResult<GenreDto>> GetPageAsync(PageQuery query, CancellationToken cancellationToken = default)
+        {
+            var genres = unitOfWork.Genres.Query();
+
+            if (query.Term is { } term)
+            {
+                genres = genres.Where(g =>
+                    EF.Functions.Collate(g.Name, Paging.PlainCollation).ToLower().Contains(term)
+                    || (g.DeweyNumber != null && g.DeweyNumber.ToLower().Contains(term))
+                    || (g.Description != null && g.Description.ToLower().Contains(term)));
+            }
+
+            var sorts = new ColumnSorts<Genre>(rows => rows.OrderBy(g => g.Name))
+                .Add("name", g => g.Name)
+                .Add("deweyNumber", g => g.DeweyNumber ?? "")
+                .Add("description", g => g.Description ?? "");
+
+            return genres.ToPageAsync(query, sorts, g => g.Id, GenreMapper.ToDto, cancellationToken);
         }
     }
 }

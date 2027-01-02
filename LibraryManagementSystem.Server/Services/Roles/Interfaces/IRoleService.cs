@@ -1,5 +1,6 @@
 using LibraryManagementSystem.Server.Dtos.Roles;
 using LibraryManagementSystem.Server.Services.Auth;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Services.Roles.Interfaces
 {
@@ -19,5 +20,8 @@ namespace LibraryManagementSystem.Server.Services.Roles.Interfaces
         // Returns false when the role does not exist; throws InvalidOperationException for the built-in
         // Administrator role and while users still hold the role.
         Task<bool> DeleteAsync(string id, CancellationToken cancellationToken = default);
+
+        // One page of the table, searched, filtered and sorted.
+        Task<PagedResult<RoleDto>> GetPageAsync(PageQuery query, CancellationToken cancellationToken = default);
     }
 }

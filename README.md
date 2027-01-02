@@ -16,6 +16,7 @@ them, and book study tables and rooms. Staff manage the collection, the building
 - A subscription, started at sign-up for one month, with a warning before it runs out (30 days by default). Without an
   active subscription a reader cannot reserve a book, a table or a room
 - Sign in with a password or with Google, reset a forgotten password, and sign out other devices
+- Optional two-step sign-in with an authenticator app, remembered devices and recovery codes, and a login history
 
 **Staff** (librarians and administrators)
 

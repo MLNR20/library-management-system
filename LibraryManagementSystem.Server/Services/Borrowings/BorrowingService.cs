@@ -6,10 +6,14 @@ using LibraryManagementSystem.Server.Repositories;
 using LibraryManagementSystem.Server.Services.Audit;
 using LibraryManagementSystem.Server.Services.Audit.Interfaces;
 using LibraryManagementSystem.Server.Services.Borrowings.Interfaces;
+using LibraryManagementSystem.Server.Services.Penalties;
+using LibraryManagementSystem.Server.Dtos.Penalties;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using LibraryManagementSystem.Server.Dtos.Paging;
+using LibraryManagementSystem.Server.Services.Shared;
 
 namespace LibraryManagementSystem.Server.Services.Borrowings
 {
@@ -59,6 +63,7 @@ namespace LibraryManagementSystem.Server.Services.Borrowings
 
             var now = DateTime.UtcNow;
             var roles = await userManager.GetRolesAsync(user);
+            await unitOfWork.EnsureNoneOutstandingAsync(borrowerId, cancellationToken);
             var borrowing = Borrowing.Start(book, user, roles, now, TimeSpan.FromDays(settings.LoanPeriodDays));
 
             await unitOfWork.Repository<Borrowing>().AddAsync(borrowing, cancellationToken);
@@ -97,7 +102,21 @@ namespace LibraryManagementSystem.Server.Services.Borrowings
             return BorrowingMapper.ToDto(borrowing, now, settings.PenaltyPerDay);
         }
 
-        public async Task<BorrowingDto?> ApproveReturnAsync(Guid id, string approverName, CancellationToken cancellationToken = default)
+        public Task<BorrowingDto?> ApproveReturnAsync(Guid id, string approverName, CancellationToken cancellationToken = default) =>
+            CloseAsReturnedAsync(
+                id, approverName, AuditActions.BookReturned,
+                (borrowing, now) => borrowing.Return(borrowing.ReturnRequestedAtUtc ?? now, settings.PenaltyPerDay),
+                cancellationToken);
+
+        public Task<BorrowingDto?> ReturnFoundAsync(Guid id, string approverName, CancellationToken cancellationToken = default) =>
+            CloseAsReturnedAsync(
+                id, approverName, AuditActions.BookFound,
+                (borrowing, now) => borrowing.ReturnFound(now, settings.PenaltyPerDay),
+                cancellationToken);
+
+        private async Task<BorrowingDto?> CloseAsReturnedAsync(
+            Guid id, string approverName, string auditAction, Action<Borrowing, DateTime> close,
+            CancellationToken cancellationToken)
         {
             Borrowing? borrowing = null;
             var now = DateTime.UtcNow;
@@ -112,7 +131,7 @@ namespace LibraryManagementSystem.Server.Services.Borrowings
                     return;
                 }
 
-                borrowing.Return(borrowing.ReturnRequestedAtUtc ?? now, settings.PenaltyPerDay);
+                close(borrowing, now);
                 (await ReservationOfAsync(id, token))?.MarkReturned(approverName, now);
                 await unitOfWork.SaveChangesAsync(token);
             }, cancellationToken);
@@ -123,9 +142,55 @@ namespace LibraryManagementSystem.Server.Services.Borrowings
             }
 
             await audit.WriteAsync(
-                AuditActions.BookReturned,
+                auditAction,
                 target: $"{borrowing.Book.Title}: {borrowing.User.UserName}",
                 details: borrowing.PenaltyAmount > 0 ? $"Penalty {borrowing.PenaltyAmount:0.00}" : null,
+                cancellationToken: cancellationToken);
+
+            return BorrowingMapper.ToDto(borrowing, now, settings.PenaltyPerDay);
+        }
+
+        public async Task<BorrowingDto?> CloseForReimbursementAsync(
+            Guid id, ChargeLoanRequest request, CancellationToken cancellationToken = default)
+        {
+            Borrowing? borrowing = null;
+            PenaltyFee? fee = null;
+            var now = DateTime.UtcNow;
+
+            // Serializable, like ApproveReturnAsync: the penalty monitor writes the same loan.
+            await unitOfWork.ExecuteSerializableAsync(async token =>
+            {
+                borrowing = await FindForUpdateAsync(id, token);
+                if (borrowing is null)
+                {
+                    return;
+                }
+
+                borrowing.CloseForReimbursement(now, settings.PenaltyPerDay);
+                (await ReservationOfAsync(id, token))?.MarkForReimbursement();
+
+                fee = new PenaltyFee
+                {
+                    UserId = borrowing.UserId,
+                    BookId = borrowing.BookId,
+                    BorrowingId = borrowing.Id,
+                    PenaltyAmount = request.Amount + borrowing.PenaltyAmount,
+                    DateIssuedUtc = now,
+                    Remarks = string.IsNullOrWhiteSpace(request.Remarks) ? null : request.Remarks.Trim()
+                };
+                await unitOfWork.Repository<PenaltyFee>().AddAsync(fee, token);
+                await unitOfWork.SaveChangesAsync(token);
+            }, cancellationToken);
+
+            if (borrowing is null)
+            {
+                return null;
+            }
+
+            await audit.WriteAsync(
+                AuditActions.PenaltyFeeIssued,
+                target: $"{borrowing.Book.Title}: {borrowing.User.UserName}",
+                details: $"{borrowing.Book.Status}, fee {fee!.PenaltyAmount:0.00}",
                 cancellationToken: cancellationToken);
 
             return BorrowingMapper.ToDto(borrowing, now, settings.PenaltyPerDay);
@@ -172,5 +237,56 @@ namespace LibraryManagementSystem.Server.Services.Borrowings
 
         private static IQueryable<Borrowing> WithRelations(IQueryable<Borrowing> loans) =>
             loans.Include(b => b.Book).Include(b => b.User);
+
+        public Task<PagedResult<BorrowingDto>> GetPageAsync(
+            string requesterId, bool allUsers, LoanPageQuery query, CancellationToken cancellationToken = default)
+        {
+            var now = DateTime.UtcNow;
+            var loans = WithRelations(unitOfWork.Repository<Borrowing>().Query());
+
+            if (!allUsers)
+            {
+                loans = loans.Where(b => b.UserId == requesterId);
+            }
+
+            if (query.Returned is { } returned)
+            {
+                // A loan closed with a fee is listed with the fees, not as a return.
+                loans = returned
+                    ? loans.Where(b => b.ReturnedAtUtc != null && !b.ClosedForReimbursement)
+                    : loans.Where(b => b.ReturnedAtUtc == null);
+            }
+
+            if (query.Late is { } late)
+            {
+                loans = late ? loans.Where(BorrowingRules.Overdue(now)) : loans.Where(b => (b.ReturnedAtUtc ?? now) <= b.DueAtUtc);
+            }
+
+            if (query.Term is { } term)
+            {
+                loans = loans.Where(b => b.Book.Title.ToLower().Contains(term));
+            }
+
+            var sorts = new ColumnSorts<Borrowing>(rows => rows.OrderByDescending(b => b.BorrowedAtUtc))
+                .Add("bookTitle", b => b.Book.Title)
+                .Add("borrowedAtUtc", b => b.BorrowedAtUtc)
+                .Add("dueAtUtc", b => b.DueAtUtc)
+                .Add("returnedAtUtc", b => b.ReturnedAtUtc)
+                // How long past due; nothing for a loan that is on time.
+                .Add("overdueDays", b => (b.ReturnedAtUtc ?? now) > b.DueAtUtc ? (b.ReturnedAtUtc ?? now) - b.DueAtUtc : TimeSpan.Zero);
+
+            // A returned loan's penalty is stored; an open one grows with the time it is late.
+            if (query.Returned == true)
+            {
+                sorts.Add("penaltyAmount", b => b.PenaltyAmount);
+            }
+            else
+            {
+                sorts.Add("penaltyAmount", b => (b.ReturnedAtUtc ?? now) > b.DueAtUtc ? (b.ReturnedAtUtc ?? now) - b.DueAtUtc : TimeSpan.Zero);
+            }
+
+            return loans.ToPageAsync(
+                query, sorts, b => b.Id, b => BorrowingMapper.ToDto(b, now, settings.PenaltyPerDay), cancellationToken);
+        }
     }
 }

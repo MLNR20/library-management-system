@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Notifications;
 using LibraryManagementSystem.Server.Services.Notifications.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -9,7 +10,8 @@ namespace LibraryManagementSystem.Server.Controllers
     // Every user only ever sees and changes their own notifications.
     [ApiController]
     [Authorize]
-    [Route("api/notifications")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/notifications")]
     public class NotificationsController(INotificationService notifications) : ControllerBase
     {
         [HttpGet]

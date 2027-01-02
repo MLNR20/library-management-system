@@ -1,19 +1,27 @@
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Reservations;
 using LibraryManagementSystem.Server.Models;
 using LibraryManagementSystem.Server.Services.Reservations.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Controllers
 {
     // Everyone signed in can list the tables in service; only librarians and administrators manage them.
     [ApiController]
     [Authorize]
-    [Route("api/tables")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/tables")]
     public class TablesController(IStudyTableService tables) : ControllerBase
     {
         private bool IsStaff() => User.IsInRole(AppRoles.Administrator) || User.IsInRole(AppRoles.Librarian);
+
+        [HttpGet("page")]
+        public async Task<ActionResult<PagedResult<StudyTableDto>>> GetPage(
+            [FromQuery] TablePageQuery query, CancellationToken cancellationToken) =>
+            Ok(await tables.GetPageAsync(query, includeInactive: IsStaff(), cancellationToken));
 
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<StudyTableDto>>> GetAll(CancellationToken cancellationToken) =>

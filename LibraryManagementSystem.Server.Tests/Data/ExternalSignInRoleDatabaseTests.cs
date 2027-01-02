@@ -72,6 +72,7 @@ namespace LibraryManagementSystem.Server.Tests.Data
                 new KnownIdentity(identity),
                 ActivatorUtilities.CreateInstance<ExternalSignInService>(scope.ServiceProvider),
                 new RecordingDeactivation(),
+                ActivatorUtilities.CreateInstance<TwoFactorService>(scope.ServiceProvider),
                 scope.ServiceProvider.GetRequiredService<ILogger<AuthController>>())
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }

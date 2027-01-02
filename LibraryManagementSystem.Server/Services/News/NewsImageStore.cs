@@ -28,7 +28,7 @@ namespace LibraryManagementSystem.Server.Services.News
         public static bool IsValidName(string? fileName) => fileName is not null && FileNamePattern().IsMatch(fileName);
 
         /// <summary>The address an image is served from.</summary>
-        public static string UrlFor(string fileName) => $"/api/news/images/{fileName}";
+        public static string UrlFor(string fileName) => $"/api/v1/news/images/{fileName}";
 
         public async Task<string> SaveAsync(IFormFile file, CancellationToken cancellationToken = default)
         {

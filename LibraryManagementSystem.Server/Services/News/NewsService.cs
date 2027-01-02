@@ -5,6 +5,8 @@ using LibraryManagementSystem.Server.Repositories;
 using LibraryManagementSystem.Server.Services.News.Interfaces;
 using LibraryManagementSystem.Server.Services.Shared;
 using Microsoft.EntityFrameworkCore;
+using LibraryManagementSystem.Server.Dtos.Paging;
+using System.Text.RegularExpressions;
 
 namespace LibraryManagementSystem.Server.Services.News
 {
@@ -89,6 +91,27 @@ namespace LibraryManagementSystem.Server.Services.News
             {
                 throw new KeyNotFoundException("The cover image was not found. Upload it again.");
             }
+        }
+
+        public Task<PagedResult<NewsPostDto>> GetPageAsync(PageQuery query, CancellationToken cancellationToken = default)
+        {
+            var posts = unitOfWork.Repository<NewsPost>().Query();
+
+            if (query.Term is { } term)
+            {
+                var inText = RichText.TextPattern(term);
+
+                posts = posts.Where(n =>
+                    n.Title.ToLower().Contains(term)
+                    || Regex.IsMatch(n.Body, inText, RegexOptions.IgnoreCase | RegexOptions.Singleline));
+            }
+
+            var sorts = new ColumnSorts<NewsPost>(rows => rows.OrderByDescending(n => n.CreatedAt))
+                .Add("title", n => n.Title)
+                .Add("body", n => n.Body)
+                .Add("createdAt", n => n.CreatedAt);
+
+            return posts.ToPageAsync(query, sorts, n => n.Id, NewsMapper.ToDto, cancellationToken);
         }
     }
 }

@@ -2,22 +2,24 @@ import { useState } from 'react';
 import { z } from 'zod';
 import { DataTable } from '../components/data-table/DataTable.tsx';
 import { createDataTableColumnHelper } from '../components/data-table/tableConfig.ts';
+import type { DataTableFilter } from '../components/data-table/tableConfig.ts';
 import { FormBuilder } from '../components/form/FormBuilder.tsx';
 import type { FormField } from '../components/form/FormBuilder.tsx';
 import { Page } from '../components/layout/Page.tsx';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog.tsx';
 import { Modal } from '../components/ui/Modal.tsx';
 import { useToast } from '../components/ui/toastContext.ts';
-import { ADMIN_ROLE, roleHooks, useSetUserActive, useSetUserRoles, useUsers } from '../api/admin.ts';
+import { ADMIN_ROLE, roleHooks, useSetUserActive, useSetUserRoles } from '../api/admin.ts';
 import type { UserWithRoles } from '../api/admin.ts';
 import { useAuth } from '../auth/useAuth.ts';
 import { getErrorMessage } from '../lib/api.ts';
 
 const rolesSchema = z.object({ roleNames: z.array(z.string()) });
 
+const usersSource = { queryKey: ['users'], url: '/users/page' };
+
 export function UsersPage() {
     const { user: me } = useAuth();
-    const users = useUsers();
     const roles = roleHooks.useList();
     const setRoles = useSetUserRoles();
     const setActive = useSetUserActive();
@@ -93,6 +95,18 @@ export function UsersPage() {
         },
     ];
 
+    const filters: DataTableFilter[] = [
+        { id: 'role', label: 'Roles', options: (roles.data ?? []).map(role => ({ label: role.name, value: role.name })) },
+        {
+            id: 'active',
+            label: 'Statuses',
+            options: [
+                { value: 'true', label: 'Active' },
+                { value: 'false', label: 'Deactivated' },
+            ],
+        },
+    ];
+
     async function handleSubmit(values: z.output<typeof rolesSchema>) {
         if (!editing) return;
         setFormError(undefined);
@@ -122,22 +136,14 @@ export function UsersPage() {
             title="Users"
             description="Everyone who can sign in, and the roles they hold. Role changes take effect the next time that person signs in."
         >
-            {users.isError ? (
-                <div role="alert" className="alert alert-error alert-soft">
-                    <span>Could not load users: {getErrorMessage(users.error)}</span>
-                    <button className="btn btn-sm" onClick={() => users.refetch()}>
-                        Retry
-                    </button>
-                </div>
-            ) : (
-                <DataTable
-                    data={users.data}
-                    columns={columns}
-                    searchPlaceholder="Search users..."
-                    isLoading={users.isLoading}
-                    emptyMessage="No users yet."
-                />
-            )}
+            <DataTable
+                source={usersSource}
+                columns={columns}
+                filters={filters}
+                searchPlaceholder="Search users..."
+                emptyMessage="No users yet."
+                label="users"
+            />
 
             <Modal open={editing !== null} title={`Roles for ${editing?.user.userName ?? ''}`} onClose={() => setEditing(null)}>
                 {editing && (

@@ -1,11 +1,17 @@
 import { HubConnectionBuilder, LogLevel, type HubConnection } from '@microsoft/signalr';
 import { useQuery } from '@tanstack/react-query';
-import { api } from '../lib/api.ts';
-import { getAccessToken } from '../lib/authStorage.ts';
+import { api, apiRoot } from '../lib/api.ts';
 
 // Mirrors Dtos/Borrowings and Hubs/BorrowingHub in LibraryManagementSystem.Server.
 
+/** Numeric values match the server's BorrowingStatus enum. */
+export const BorrowingStatus = {
+    ForReimbursement: 5,
+} as const;
+
 export interface Borrowing {
+    /** ForReimbursement means the loan was closed with a penalty fee. */
+    status: number;
     id: string;
     bookId: string;
     bookTitle: string;
@@ -42,9 +48,8 @@ export interface BorrowingHandlers {
  */
 export function createBorrowingHub({ onBorrowingChanged, onPenaltyUpdated }: BorrowingHandlers): HubConnection {
     const hub = new HubConnectionBuilder()
-        .withUrl(`${import.meta.env.VITE_API_BASE_URL ?? '/api'}/hubs/borrowings`, {
-            accessTokenFactory: () => getAccessToken() ?? '',
-        })
+        // The sign-in cookie goes with the connection.
+        .withUrl(`${apiRoot}/hubs/borrowings`)
         .withAutomaticReconnect()
         .configureLogging(LogLevel.Warning)
         .build();

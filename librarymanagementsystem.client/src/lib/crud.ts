@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './api.ts';
 
 export interface CrudHooks<TDto, TRequest> {
+    resource: string;
     useList: () => ReturnType<typeof useQuery<TDto[]>>;
     useCreate: () => ReturnType<typeof useMutation<TDto, Error, TRequest>>;
     useUpdate: () => ReturnType<typeof useMutation<TDto, Error, { id: string; body: TRequest }>>;
@@ -9,7 +10,7 @@ export interface CrudHooks<TDto, TRequest> {
 }
 
 /**
- * Query + mutation hooks for a REST resource served at `/api/{resource}`.
+ * Query + mutation hooks for a REST resource served at `/api/v1/{resource}`.
  * `compare` reorders the list for a resource whose order from the server reads wrongly.
  */
 export function createCrudHooks<TDto, TRequest>(resource: string, compare?: (a: TDto, b: TDto) => number): CrudHooks<TDto, TRequest> {
@@ -36,6 +37,7 @@ export function createCrudHooks<TDto, TRequest>(resource: string, compare?: (a: 
     }
 
     return {
+        resource,
         useList,
         useCreate: () =>
             useInvalidatingMutation(async (body: TRequest) => (await api.post<TDto>(`/${resource}`, body)).data),

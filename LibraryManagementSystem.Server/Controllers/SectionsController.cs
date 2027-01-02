@@ -1,17 +1,25 @@
+using Asp.Versioning;
 using LibraryManagementSystem.Server.Dtos.Sections;
 using LibraryManagementSystem.Server.Services.Sections.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using LibraryManagementSystem.Server.Dtos.Paging;
 
 namespace LibraryManagementSystem.Server.Controllers
 {
     // Every action needs a valid JWT; anonymous callers get 401.
     [ApiController]
     [Authorize]
-    [Route("api/sections")]
+    [ApiVersion(1.0)]
+    [Route("api/v{version:apiVersion}/sections")]
     public class SectionsController(ISectionService sections) : ControllerBase
     {
+        [HttpGet("page")]
+        public async Task<ActionResult<PagedResult<SectionDto>>> GetPage(
+            [FromQuery] SectionPageQuery query, CancellationToken cancellationToken) =>
+            Ok(await sections.GetPageAsync(query, cancellationToken));
+
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<SectionDto>>> GetAll(CancellationToken cancellationToken) =>
             Ok(await sections.GetAllAsync(cancellationToken));

@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { useLatestAnnouncements } from '../api/publicAnnouncements.ts';
 import { useAuth } from '../auth/useAuth.ts';
 import { Page } from '../components/layout/Page.tsx';
-import { BookIcon, FloorIcon, MapIcon, TableIcon } from '../components/ui/icons.tsx';
+import { BookIcon, ClockIcon, FloorIcon, MapIcon, TableIcon, UserIcon, WarningIcon } from '../components/ui/icons.tsx';
 import { MonthCalendar } from '../components/ui/MonthCalendar.tsx';
 import { RichText } from '../components/ui/RichText.tsx';
 
@@ -12,6 +12,9 @@ const services: { to: string; label: string; Icon: ComponentType<{ className?: s
     { to: '/student/map', label: 'Library map', Icon: MapIcon },
     { to: '/student/tables', label: 'Reserve a table', Icon: TableIcon },
     { to: '/student/rooms', label: 'Reserve a room', Icon: FloorIcon },
+    { to: '/student/penalties', label: 'Lost & damaged fees', Icon: WarningIcon },
+    { to: '/student/login-history', label: 'Login history', Icon: ClockIcon },
+    { to: '/student/profile', label: 'Profile', Icon: UserIcon },
 ];
 
 /**

@@ -30,6 +30,7 @@ export function AuthorsPage() {
             toFormValues={author => ({ name: author.name })}
             toRequest={values => ({ name: values.name })}
             itemLabel={author => author.name}
+            deleteNote="If any book uses this author, it leaves this list but those books keep showing it."
         />
     );
 }

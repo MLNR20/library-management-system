@@ -8,6 +8,8 @@ using LibraryManagementSystem.Server.Services.Roles.Interfaces;
 using LibraryManagementSystem.Server.Settings;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using LibraryManagementSystem.Server.Dtos.Paging;
+using LibraryManagementSystem.Server.Services.Shared;
 
 namespace LibraryManagementSystem.Server.Services.Roles
 {
@@ -100,7 +102,7 @@ namespace LibraryManagementSystem.Server.Services.Roles
 
                 if (toRemove.Contains(AppRoles.Administrator, StringComparer.OrdinalIgnoreCase))
                 {
-                    await EnsureAnotherAdministratorExistsAsync();
+                    await EnsureAnotherAdministratorExistsAsync(user);
                 }
 
                 if (toRemove.Count > 0)
@@ -130,7 +132,7 @@ namespace LibraryManagementSystem.Server.Services.Roles
 
                 if (string.Equals(roleName, AppRoles.Administrator, StringComparison.OrdinalIgnoreCase))
                 {
-                    await EnsureAnotherAdministratorExistsAsync();
+                    await EnsureAnotherAdministratorExistsAsync(user);
                 }
 
                 IdentityException.ThrowIfFailed(await userManager.RemoveFromRoleAsync(user, roleName));
@@ -139,10 +141,22 @@ namespace LibraryManagementSystem.Server.Services.Roles
             return await GetUserRolesAsync(userId, cancellationToken);
         }
 
-        // Called only when a user who currently holds the role is about to lose it.
-        private async Task EnsureAnotherAdministratorExistsAsync()
+        public async Task EnsureCanDeactivateAsync(string userId, CancellationToken cancellationToken = default)
         {
-            if ((await userManager.GetUsersInRoleAsync(AppRoles.Administrator)).Count <= 1)
+            var user = await userManager.FindByIdAsync(userId);
+            if (user is { IsActive: true } && await userManager.IsInRoleAsync(user, AppRoles.Administrator))
+            {
+                await EnsureAnotherAdministratorExistsAsync(user);
+            }
+        }
+
+        // Called only when an administrator is about to lose the role or be deactivated. A deactivated administrator
+        // cannot sign in, so they do not count as another one.
+        private async Task EnsureAnotherAdministratorExistsAsync(ApplicationUser leaving)
+        {
+            var administrators = await userManager.GetUsersInRoleAsync(AppRoles.Administrator);
+            var others = administrators.Where(a => a.Id != leaving.Id).ToList();
+            if (others.Count == 0 || (leaving.IsActive && !others.Any(a => a.IsActive)))
             {
                 throw new InvalidOperationException(
                     $"At least one user must keep the {AppRoles.Administrator} role; assign it to someone else first.");
@@ -158,6 +172,54 @@ namespace LibraryManagementSystem.Server.Services.Roles
             var roles = await userManager.GetRolesAsync(user);
 
             return new UserRolesDto(AuthMapper.ToDto(user), roles.Order().ToList());
+        }
+
+        public async Task<PagedResult<UserRolesDto>> GetUserPageAsync(
+            UserPageQuery query, CancellationToken cancellationToken = default)
+        {
+            var users = userManager.Users.AsNoTracking();
+            var userRoles = unitOfWork.Repository<IdentityUserRole<string>>().Query();
+            var roles = unitOfWork.Repository<IdentityRole>().Query();
+            var assignments =
+                from userRole in userRoles
+                join role in roles on userRole.RoleId equals role.Id
+                select new { userRole.UserId, RoleName = role.Name! };
+
+            if (!string.IsNullOrWhiteSpace(query.Role))
+            {
+                users = users.Where(u => assignments.Any(a => a.UserId == u.Id && a.RoleName == query.Role));
+            }
+
+            if (query.Active is { } active)
+            {
+                users = users.Where(u => u.IsActive == active);
+            }
+
+            if (query.Term is { } term)
+            {
+                users = users.Where(u =>
+                    u.UserName!.ToLower().Contains(term)
+                    || u.Email!.ToLower().Contains(term)
+                    || assignments.Any(a => a.UserId == u.Id && a.RoleName.ToLower().Contains(term)));
+            }
+
+            var sorts = new ColumnSorts<ApplicationUser>(rows => rows.OrderBy(u => u.UserName))
+                .Add("userName", u => u.UserName)
+                .Add("email", u => u.Email)
+                .Add("roles", u => assignments.Where(a => a.UserId == u.Id).Min(a => a.RoleName))
+                // Ascending lists the active accounts first.
+                .Add("status", u => !u.IsActive);
+
+            var page = await users.ToPageAsync(query, sorts, u => u.Id, u => u, cancellationToken);
+
+            // The roles of just this page's users, in one query.
+            var ids = page.Items.Select(u => u.Id).ToList();
+            var rolesByUser = (await assignments.Where(a => ids.Contains(a.UserId)).ToListAsync(cancellationToken))
+                .ToLookup(a => a.UserId, a => a.RoleName);
+
+            return new PagedResult<UserRolesDto>(
+                page.Items.Select(u => new UserRolesDto(AuthMapper.ToDto(u), rolesByUser[u.Id].Order().ToList())).ToList(),
+                page.Total, page.Page, page.PageSize);
         }
     }
 }

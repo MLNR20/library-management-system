@@ -1,3 +1,5 @@
+// First, before any module creates a validation schema.
+import './lib/zodSetup.ts'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClientProvider } from '@tanstack/react-query'
